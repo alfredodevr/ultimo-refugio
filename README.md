@@ -1,0 +1,75 @@
+# Último Refugio
+
+Juego de supervivencia zombi **cooperativo para 2 jugadores** (o más) en vista
+isométrica, inspirado en Project Zomboid pero más accesible. Sandbox infinito:
+saquear, comer, beber, curarse, construir y aguantar el mayor número de días.
+
+## Descargas listas para jugar
+
+| Sistema | Archivo |
+|---|---|
+| Windows 10/11 | [`descargas/UltimoRefugio-Windows.zip`](descargas/UltimoRefugio-Windows.zip) |
+| macOS (Apple Silicon e Intel) | [`descargas/UltimoRefugio-Mac.zip`](descargas/UltimoRefugio-Mac.zip) |
+
+Cada zip trae un `LEEME.txt` con las instrucciones completas (instalación,
+cómo jugar en cooperativo por LAN o internet, controles y consejos).
+
+En resumen: un PC abre el juego (anfitrión) y el otro entra con el navegador
+en la dirección que aparece en el menú «Invitar a tu compañero», o con su propio
+ejecutable mediante «Unirse a otra partida».
+
+## Qué tiene
+
+- Mundo generado al azar de 240×240 casillas: pueblo con 32 casas, supermercado,
+  hospital, comisaría, bomberos, ferretería, farmacia, restaurante, bar, tienda de
+  caza, taller, escuela y almacén; además granja, lago con cabaña, cabaña de caza,
+  campamento, gasolinera, control militar y base militar.
+- Botín por contenedor (neveras, alacenas, cajones, armarios, taquillas, armeros,
+  cajas militares, maleteros…) con tablas distintas según el tipo de edificio.
+- 101 objetos: comida perecedera y enlatada, bebida, medicinas, 17 armas cuerpo a
+  cuerpo con durabilidad, 4 armas de fuego, molotov, despertador-señuelo,
+  herramientas, materiales, chalecos, mochilas, semillas y libros de habilidad.
+- Supervivencia exigente: hambre, sed, cansancio, resistencia, sangrado, heridas
+  que se infectan, intoxicación y **virus por mordida** (solo lo cura un antiviral).
+- Zombis con oído y vista: el ruido los atrae, rompen puertas, ventanas y
+  barricadas; corredores, gordos, policías y soldados; hordas nocturnas crecientes.
+- Día/noche, lluvia, corte de luz y de agua a los pocos días, linternas, fogatas.
+- 31 recetas: barricadas, muros, puertas, cofres, fogatas, colectores de lluvia,
+  huertos, trampas, armas improvisadas, cocina y medicina.
+- 4 habilidades que suben con el uso y con libros.
+- Muerte permanente: si uno muere, vuelve al amanecer con un personaje nuevo
+  mientras el otro siga vivo. Si mueren todos, la partida termina.
+- Guardado automático en el PC anfitrión.
+
+## Cómo está hecho
+
+Un único ejecutable escrito en Go que contiene el servidor de la partida y el
+cliente web (HTML5 Canvas + WebAudio, sin dependencias externas ni archivos de
+imagen o sonido: todo se genera por código). El servidor simula el mundo a 20 Hz
+y los clientes se conectan por WebSocket.
+
+```
+main.go        servidor HTTP/WebSocket, arranque, apertura del navegador
+game.go        estado del mundo, bucle, clima, hordas, red
+player.go      jugadores, combate, inventario, interacción, fabricación
+zombie.go      IA de los zombis (sentidos, ruido, campos de flujo)
+worldgen.go    generación procedural del mapa y de los edificios
+defs.go        objetos, recetas, tablas de botín, tipos de edificio
+save.go        guardado y carga (gzip + JSON)
+platform*.go   navegador, UPnP, consola de Windows
+web/           cliente: render isométrico, interfaz, sonido
+paquete/       LEEME.txt y lanzador de macOS que van dentro de los zips
+```
+
+## Compilar
+
+Requiere Go 1.22 o superior.
+
+```bash
+go test ./...
+go run . -dev          # modo desarrollo: trucos por chat (/give, /tp, /spawn, /time…)
+./build.sh             # genera descargas/UltimoRefugio-Windows.zip y -Mac.zip
+```
+
+Opciones del ejecutable: `-port 27015`, `-nobrowser`, `-servidor` (no se cierra
+solo), `-seed N`, `-save ruta`.

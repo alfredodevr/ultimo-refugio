@@ -1,0 +1,168 @@
+=====================================================================
+   ÚLTIMO REFUGIO  -  supervivencia zombi cooperativa (2 jugadores)
+=====================================================================
+
+Un pueblo invadido por zombis visto en perspectiva isométrica. Saquead
+casas y tiendas, buscad comida, agua, armas y medicinas, fortificad un
+refugio y aguantad todos los días que podáis. No hay final: la meta es
+sobrevivir. Si morís los dos, la partida termina.
+
+
+---------------------------------------------------------------------
+ 1. CÓMO EMPEZAR
+---------------------------------------------------------------------
+
+Uno de los dos PCs hace de ANFITRIÓN (guarda el mundo). El otro se une.
+Lo más cómodo es que el anfitrión sea el PC con Windows.
+
+WINDOWS
+  1. Descomprime la carpeta (clic derecho > Extraer todo).
+  2. Doble clic en  UltimoRefugio.exe
+  3. Si sale "Windows protegió su PC": pulsa "Más información" y luego
+     "Ejecutar de todas formas". (Sale porque el juego no está firmado.)
+  4. Si el Firewall de Windows pregunta, marca "Redes privadas" y pulsa
+     "Permitir acceso". Sin esto tu compañero no podrá conectarse.
+  5. Se abre una ventana negra (el servidor: NO la cierres mientras
+     jugáis) y el juego en tu navegador.
+
+MAC
+  Opción fácil: si tu compañero con Windows crea la partida, en el Mac
+  no hace falta instalar nada. Abre Safari o Chrome y escribe la
+  dirección que te pase (por ejemplo  http://192.168.1.35:27015 ).
+
+  Para crear la partida en el Mac:
+  1. Descomprime el zip y abre la carpeta.
+  2. Clic derecho sobre  Jugar.command  > Abrir > Abrir.
+     Si el Mac no te deja: Ajustes del Sistema > Privacidad y seguridad >
+     baja hasta abajo y pulsa "Abrir igualmente". Solo hace falta la
+     primera vez.
+  3. Se abre una ventana de Terminal (el servidor: no la cierres) y el
+     juego en el navegador.
+
+
+---------------------------------------------------------------------
+ 2. JUGAR EN COOPERATIVO
+---------------------------------------------------------------------
+
+En el menú del anfitrión aparece el recuadro "Invitar a tu compañero"
+con la dirección exacta que hay que usar. El compañero puede:
+  - Escribir esa dirección en su navegador (Chrome, Edge o Safari), o
+  - Abrir su propio ejecutable y usar "Unirse a otra partida".
+
+A) MISMA CASA / MISMA RED WIFI
+   Usad la dirección de "Misma red WiFi / LAN", del estilo
+   http://192.168.1.35:27015 . Debería funcionar sin hacer nada más
+   (salvo permitir el juego en el Firewall de Windows, ver arriba).
+
+B) POR INTERNET (CASAS DISTINTAS) - elige una:
+
+   Opción 1: botón "Abrir puerto en el router (UPnP)" en el menú del
+   anfitrión. Si el router lo permite, te dirá la dirección que debes
+   pasarle a tu compañero. Es lo más rápido, pero no todos los routers
+   lo tienen activado.
+
+   Opción 2 (la más fiable): una VPN gratuita que simula una red local.
+     - Tailscale (https://tailscale.com) - Windows y Mac. Los dos
+       instaláis Tailscale e iniciáis sesión; en "Tailscale" uno invita
+       al otro (o usáis la misma cuenta). Cada PC recibe una IP del tipo
+       100.x.y.z. El compañero entra en  http://100.x.y.z:27015
+       usando la IP de Tailscale del anfitrión.
+     - Radmin VPN (https://www.radmin-vpn.com) - solo Windows. Uno crea
+       una red, el otro se une, y se usa la IP 26.x.y.z del anfitrión.
+
+   Opción 3: abrir el puerto a mano. En la configuración del router del
+   anfitrión, redirige el puerto TCP 27015 hacia la IP local de su PC.
+   Luego el compañero entra en  http://TU-IP-PÚBLICA:27015  (en el
+   menú hay un botón "Ver mi IP pública").
+
+Si cambiáis de puerto: UltimoRefugio.exe -port 28000
+
+
+---------------------------------------------------------------------
+ 3. CONTROLES
+---------------------------------------------------------------------
+
+  W A S D ........ moverse              Mayúsculas ... correr
+  C .............. sigilo (agachado, lento y silencioso)
+  Ratón .......... apuntar  -  Clic izquierdo / Espacio: atacar,
+                   disparar o lanzar
+  E .............. interactuar (abrir, saquear, beber, dormir...)
+  Q .............. acción secundaria (barricadas, llenar botellas...)
+  R .............. recargar           F ............ linterna
+  H .............. curarse rápido     1 a 6 ........ cambiar de arma
+  I o Tab ........ inventario         B ............ fabricar/construir
+  M .............. mapa               Enter ........ chat
+  Rueda .......... zoom               Esc .......... menú
+  F1 ............. ayuda dentro del juego
+
+
+---------------------------------------------------------------------
+ 4. CONSEJOS PARA SOBREVIVIR
+---------------------------------------------------------------------
+
+ - EL RUIDO MATA. Correr, disparar, romper ventanas y pelear atrae a
+   los zombis que lo oyen. Un disparo se oye a decenas de metros.
+ - De noche ves mucho menos. La linterna ayuda, pero te delata.
+ - Comida y agua: neveras, alacenas, cajones, máquinas expendedoras y
+   supermercado. La comida fresca se pudre; las latas no.
+ - A los pocos días SE CORTAN LA LUZ Y EL AGUA. Llenad botellas antes.
+   Después: pozo de la granja, colectores de lluvia, o agua del lago
+   hervida en una olla junto a una fogata.
+ - Heridas: si sangras, véndate (H). Una herida sucia se infecta:
+   desinfectante o antibióticos.
+ - MORDIDAS: pueden contagiar el virus. A las horas aparece fiebre y
+   en menos de dos días mueres... salvo que encuentres un ANTIVIRAL
+   (hospital, enfermería de la base militar, a veces la farmacia).
+ - Lugares con mejor botín (y más peligro): comisaría (armas y
+   munición), hospital (medicinas), ferretería (herramientas), tienda
+   de caza y pesca, almacén, taller, granja (semillas y pozo), cabaña
+   de caza en el bosque, campamento abandonado, control militar en la
+   carretera sur y la BASE MILITAR al noreste.
+ - Las puertas cerradas con llave se fuerzan con una palanca, o a
+   golpes (hacha, mazo). También podéis entrar rompiendo una ventana.
+ - Construcción (tecla B): barricadas en puertas y ventanas, muros de
+   tablas, cofres, fogatas, colectores de lluvia, huertos y trampas de
+   púas. Necesitaréis martillo, clavos y tablas (troncos + sierra).
+ - Cada noche puede llegar una HORDA, cada vez más grande.
+ - Leer libros sube habilidades: Lucha, Puntería, Carpintería y
+   Supervivencia.
+ - Si uno muere y el otro sigue vivo, el primero vuelve al amanecer
+   como un superviviente nuevo, junto a su compañero. Su cadáver
+   conserva todo lo que llevaba: ¡id a recuperarlo!
+ - Si TODOS morís, la partida termina para siempre.
+ - Cuando todos los jugadores duermen, el tiempo pasa muy rápido.
+
+
+---------------------------------------------------------------------
+ 5. PARTIDA GUARDADA
+---------------------------------------------------------------------
+
+La partida se guarda sola cada minuto y medio, al amanecer y al
+cerrar. Se guarda en el PC del anfitrión:
+
+  Windows:  %AppData%\UltimoRefugio\partida.json.gz
+  Mac:      ~/Library/Application Support/UltimoRefugio/partida.json.gz
+
+Para continuar, abrid el juego en el mismo PC anfitrión y entrad con
+EL MISMO NOMBRE de superviviente. Para empezar de cero usa el botón
+"Borrar partida y crear un mundo nuevo" del menú.
+
+Cerrar el juego: en el menú (Esc) > "Guardar y salir", o cerrar la
+ventana negra del servidor. Si cerráis el navegador, el servidor se
+apaga solo a los 3 minutos (guardando antes).
+
+
+---------------------------------------------------------------------
+ 6. PROBLEMAS FRECUENTES
+---------------------------------------------------------------------
+
+ - "Mi compañero no puede conectarse" (misma red): el Firewall de
+   Windows está bloqueando el juego. Panel de control > Firewall de
+   Windows Defender > Permitir una aplicación > busca UltimoRefugio y
+   marca "Privada". Comprobad también que estáis en la misma WiFi.
+ - Por internet no conecta: usad Tailscale (opción 2), es lo más
+   sencillo y fiable.
+ - El navegador no se abre solo: abre tú  http://localhost:27015
+ - Se ve lento: usad Chrome o Edge y acercad la cámara con la rueda.
+ - Registro de errores: en la misma carpeta que la partida guardada,
+   archivo registro.log.

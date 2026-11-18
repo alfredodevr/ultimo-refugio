@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Último Refugio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23161a12'/%3E%3Cpath d='M6 26V14l10-8 10 8v12h-7v-7h-6v7z' fill='%23d9a441'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- ============ MENÚ PRINCIPAL ============ -->
+<div id="menu" class="screen">
+  <div class="menu-bg"></div>
+  <div class="menu-box">
+    <h1 class="logo">ÚLTIMO <span>REFUGIO</span></h1>
+    <p class="tagline">Supervivencia zombi cooperativa · ¿Cuántos días aguantaréis?</p>
+    <div id="menu-status" class="menu-status">Conectando con el servidor…</div>
+
+    <div class="menu-cols">
+      <section class="card" id="card-play">
+        <h2 id="play-title">Jugar</h2>
+        <label class="lbl">Nombre del superviviente</label>
+        <input id="in-name" maxlength="16" placeholder="Escribe tu nombre" autocomplete="off">
+        <label class="lbl">Apariencia</label>
+        <div id="looks" class="looks"></div>
+        <button id="btn-play" class="btn big primary">Entrar al mundo</button>
+        <p class="small muted" id="play-note"></p>
+        <div id="host-tools" hidden>
+          <button id="btn-newworld" class="btn small danger">Borrar partida y crear un mundo nuevo</button>
+        </div>
+      </section>
+
+      <section class="card" id="card-invite" hidden>
+        <h2>Invitar a tu compañero</h2>
+        <p class="small">Tu PC es el <b>anfitrión</b>. Tu compañero solo necesita abrir una de estas direcciones en su navegador (Chrome, Edge, Safari…) o en su propio ejecutable con «Unirse a otra partida».</p>
+        <div class="lbl">Misma red WiFi / LAN</div>
+        <div id="lan-list" class="addr-list"></div>
+        <div class="lbl">Por internet (casas distintas)</div>
+        <p class="small">Opción A — <b>Abrir el puerto automáticamente</b> (si tu router lo permite):</p>
+        <button id="btn-upnp" class="btn small">Abrir puerto en el router (UPnP)</button>
+        <div id="upnp-out" class="small out"></div>
+        <p class="small">Opción B — Ambos instaláis <b>Tailscale</b> o <b>Radmin VPN</b> (gratis) y usáis la IP que os da la VPN con el puerto <b class="port">27015</b>.</p>
+        <p class="small">Opción C — Abre a mano el puerto TCP <b class="port">27015</b> en tu router hacia este PC y comparte tu IP pública:
+          <button id="btn-pubip" class="btn tiny">Ver mi IP pública</button> <span id="pubip" class="mono"></span></p>
+      </section>
+
+      <section class="card" id="card-join">
+        <h2>Unirse a otra partida</h2>
+        <p class="small">Escribe la dirección que te pasó tu compañero (IP de su PC). Ej.: <span class="mono">192.168.1.35</span> o <span class="mono">100.84.12.7:27015</span></p>
+        <input id="in-host" placeholder="IP del anfitrión" autocomplete="off">
+        <button id="btn-join" class="btn">Unirse</button>
+        <div id="join-out" class="small out"></div>
+      </section>
+    </div>
+    <p class="foot small muted">Pulsa <b>F1</b> en el juego para ver los controles · La partida se guarda sola cada poco y al salir.</p>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" hidden>
+  <div id="clock" class="panel slim"></div>
+  <div id="status" class="panel slim">
+    <div class="bars" id="bars"></div>
+    <div id="chips" class="chips"></div>
+  </div>
+  <div id="bottom">
+    <div id="prompt"></div>
+    <div id="actbar" hidden><div class="lbl" id="act-lbl"></div><div class="track"><div id="act-fill"></div></div></div>
+    <div class="belt">
+      <div id="weapon" class="panel slim"></div>
+      <div id="hotbar"></div>
+    </div>
+  </div>
+  <div id="side">
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <div id="roster" class="panel slim"></div>
+  </div>
+  <div id="log"></div>
+  <input id="chat" maxlength="200" placeholder="Escribe un mensaje y pulsa Enter (Esc para cancelar)" hidden autocomplete="off">
+  <div id="keyhint" class="small">[I] Inventario · [B] Fabricar · [M] Mapa · [F1] Ayuda</div>
+
+  <!-- inventario + contenedor -->
+  <div id="inv-wrap" hidden>
+    <div id="inv" class="panel window">
+      <div class="win-head"><b>Inventario</b><span id="inv-wt" class="muted"></span><button class="x" data-close="inv">✕</button></div>
+      <div id="equip" class="equip"></div>
+      <div id="inv-grid" class="grid"></div>
+      <div class="small muted hint">Clic: usar/equipar · Clic derecho: más opciones · Mayús+clic: soltar</div>
+    </div>
+    <div id="cont" class="panel window" hidden>
+      <div class="win-head"><b id="cont-name"></b><span id="cont-wt" class="muted"></span><button class="x" data-close="cont">✕</button></div>
+      <div id="cont-grid" class="grid"></div>
+      <div class="win-foot"><button id="btn-takeall" class="btn small">Tomar todo</button><span class="small muted">Clic: tomar · Clic derecho: tomar 1 · Clic en tu inventario: guardar</span></div>
+    </div>
+  </div>
+
+  <!-- fabricación -->
+  <div id="craft" class="panel window" hidden>
+    <div class="win-head"><b>Fabricación y construcción</b><button class="x" data-close="craft">✕</button></div>
+    <div id="craft-tabs" class="tabs"></div>
+    <div id="craft-list" class="craft-list"></div>
+  </div>
+
+  <!-- mapa -->
+  <div id="mapview" class="overlay" hidden>
+    <div class="map-head"><b>Mapa</b> <span class="small muted">Solo se muestra lo que habéis explorado · Rueda: zoom · Arrastrar: mover · M o Esc: cerrar</span></div>
+    <canvas id="bigmap"></canvas>
+  </div>
+
+  <!-- ayuda -->
+  <div id="help" class="overlay dim" hidden>
+    <div class="panel window wide">
+      <div class="win-head"><b>Cómo se juega</b><button class="x" data-close="help">✕</button></div>
+      <div class="help-cols">
+        <div>
+          <h3>Controles</h3>
+          <table class="keys">
+            <tr><td>W A S D</td><td>Moverse</td></tr>
+            <tr><td>Mayús</td><td>Correr (gasta resistencia y hace ruido)</td></tr>
+            <tr><td>C</td><td>Sigilo: agachado, lento y silencioso</td></tr>
+            <tr><td>Ratón</td><td>Apuntar · Clic izquierdo o Espacio: atacar / disparar / lanzar</td></tr>
+            <tr><td>E</td><td>Interactuar (abrir, saquear, dormir, beber…)</td></tr>
+            <tr><td>Q</td><td>Acción secundaria (barricadas, llenar botellas…)</td></tr>
+            <tr><td>R</td><td>Recargar arma de fuego</td></tr>
+            <tr><td>F</td><td>Linterna</td></tr>
+            <tr><td>H</td><td>Curarse rápido (venda o lo mejor que tengas)</td></tr>
+            <tr><td>1 – 6</td><td>Equipar armas del cinturón</td></tr>
+            <tr><td>I / Tab</td><td>Inventario</td></tr>
+            <tr><td>B</td><td>Fabricar y construir</td></tr>
+            <tr><td>M</td><td>Mapa</td></tr>
+            <tr><td>Enter</td><td>Chat con tu compañero</td></tr>
+            <tr><td>Rueda</td><td>Zoom</td></tr>
+            <tr><td>Esc</td><td>Menú / cerrar ventanas</td></tr>
+          </table>
+        </div>
+        <div>
+          <h3>Sobrevivir</h3>
+          <ul class="tips">
+            <li><b>Ruido = zombis.</b> Correr, disparar, romper ventanas y pelear atrae a los que oyen. Las armas de fuego se oyen desde muy lejos.</li>
+            <li>De <b>noche</b> ves menos (ellos también). Una linterna ayuda… y te delata.</li>
+            <li>Busca comida y agua en <b>neveras, alacenas y cajones</b>. La comida fresca se pudre; las latas no.</li>
+            <li>Al cabo de unos días <b>se corta la luz y el agua</b>. Prepara botellas, pozos, colectores de lluvia o hierve agua del lago.</li>
+            <li><b>Heridas:</b> si sangras, véndate (H). Una herida sin desinfectar puede infectarse: usa desinfectante o antibióticos.</li>
+            <li><b>Mordida:</b> puede contagiarte el virus. Aparecerá fiebre y morirás en menos de dos días… salvo que encuentres un <b>antiviral</b> (hospital, enfermería militar, farmacia).</li>
+            <li><b>Lugares especiales:</b> comisaría (armas), hospital (medicinas), ferretería (herramientas), tienda de caza, granja (semillas), cabaña en el bosque y la <b>base militar</b> (lo mejor… y lo más peligroso).</li>
+            <li>Construye: barricadas en puertas y ventanas, muros, cofres, fogatas, huertos y trampas de púas. Necesitarás martillo, clavos y tablas (sierra + troncos).</li>
+            <li>Cada noche hay posibilidad de <b>horda</b>, y crece con los días. Fortificad un refugio.</li>
+            <li>Si mueres y tu compañero sigue vivo, volverás con un personaje nuevo al amanecer. <b>Si morís los dos, la partida termina.</b></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- menú de pausa -->
+  <div id="esc" class="overlay dim" hidden>
+    <div class="panel window narrow">
+      <div class="win-head"><b>Menú</b><button class="x" data-close="esc">✕</button></div>
+      <div class="col">
+        <button class="btn" data-act="resume">Continuar</button>
+        <button class="btn" data-act="help">Controles y consejos</button>
+        <button class="btn" data-act="invite" id="esc-invite">Invitar a tu compañero</button>
+        <label class="lbl">Volumen <input type="range" id="vol" min="0" max="100" value="70"></label>
+        <label class="lbl"><input type="checkbox" id="opt-hint" checked> Mostrar ayuda de teclas</label>
+        <button class="btn danger" data-act="quit" id="esc-quit">Guardar y salir</button>
+        <p class="small muted" id="esc-note"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- invitación dentro del juego -->
+  <div id="invite" class="overlay dim" hidden>
+    <div class="panel window">
+      <div class="win-head"><b>Invitar a tu compañero</b><button class="x" data-close="invite">✕</button></div>
+      <div id="invite-body" class="small"></div>
+    </div>
+  </div>
+
+  <div id="sleep" class="overlay sleep" hidden><div><div class="big-t">Durmiendo…</div><div id="sleep-note" class="small"></div><div class="small muted">Pulsa una tecla de movimiento para levantarte</div></div></div>
+  <div id="death" class="overlay deathbg" hidden><div class="center-box"><div class="big-t red">HAS MUERTO</div><div id="death-note"></div></div></div>
+  <div id="over" class="overlay deathbg" hidden><div class="center-box"><div class="big-t red">FIN DE LA PARTIDA</div><div id="over-body"></div><button id="btn-again" class="btn big primary">Empezar un mundo nuevo</button></div></div>
+  <div id="lost" class="overlay deathbg" hidden><div class="center-box"><div class="big-t">Conexión perdida</div><div id="lost-note" class="small"></div><button class="btn big" onclick="location.reload()">Volver al menú</button></div></div>
+</div>
+
+<div id="tooltip" hidden></div>
+<div id="ctx" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="sprites.js"></script>
+<script src="audio.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
