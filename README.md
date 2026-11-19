@@ -1,8 +1,9 @@
 # Último Refugio
 
 Juego de supervivencia zombi **cooperativo para 2 jugadores** (o más) en vista
-isométrica, inspirado en Project Zomboid pero más accesible. Sandbox infinito:
-saquear, comer, beber, curarse, construir y aguantar el mayor número de días.
+isométrica, inspirado en Project Zomboid pero más accesible y con algo más de
+acción. Sandbox infinito: saquear, comer, beber, curarse, construir y aguantar el
+mayor número de días.
 
 ## Descargas listas para jugar
 
@@ -20,21 +21,31 @@ ejecutable mediante «Unirse a otra partida».
 
 ## Qué tiene
 
+- Gráficos 3D prerenderizados: personajes con esqueleto y animaciones (andar,
+  correr, sigilo, golpes según el arma, disparos, lanzamientos, empujones,
+  pisotones, tambaleo de los zombis, derribos, caídas y muertes), texturas
+  procedurales (ladrillo, revestimiento, papel pintado, tejas, asfalto, césped,
+  parqué, baldosas, agua), sombras del sol, luz suave y mucha sangre: chorros,
+  manchas y charcos que se quedan en el suelo.
+
 - Mundo generado al azar de 240×240 casillas: pueblo con 32 casas, supermercado,
   hospital, comisaría, bomberos, ferretería, farmacia, restaurante, bar, tienda de
   caza, taller, escuela y almacén; además granja, lago con cabaña, cabaña de caza,
   campamento, gasolinera, control militar y base militar.
 - Botín por contenedor (neveras, alacenas, cajones, armarios, taquillas, armeros,
   cajas militares, maleteros…) con tablas distintas según el tipo de edificio.
-- 101 objetos: comida perecedera y enlatada, bebida, medicinas, 17 armas cuerpo a
-  cuerpo con durabilidad, 4 armas de fuego, molotov, despertador-señuelo,
+- 117 objetos: comida perecedera y enlatada, bebida, medicinas, 24 armas cuerpo a
+  cuerpo con durabilidad (motosierra incluida), 8 armas de fuego (ballesta
+  silenciosa incluida), granadas, bombas caseras, bengalas, molotov,
   herramientas, materiales, chalecos, mochilas, semillas y libros de habilidad.
+- Combate con derribos: golpes fuertes y empujones (clic derecho) tumban zombis,
+  que en el suelo reciben más daño y se pueden rematar de un pisotón.
 - Supervivencia exigente: hambre, sed, cansancio, resistencia, sangrado, heridas
   que se infectan, intoxicación y **virus por mordida** (solo lo cura un antiviral).
 - Zombis con oído y vista: el ruido los atrae, rompen puertas, ventanas y
   barricadas; corredores, gordos, policías y soldados; hordas nocturnas crecientes.
 - Día/noche, lluvia, corte de luz y de agua a los pocos días, linternas, fogatas.
-- 31 recetas: barricadas, muros, puertas, cofres, fogatas, colectores de lluvia,
+- 34 recetas: barricadas, muros, puertas, cofres, fogatas, colectores de lluvia,
   huertos, trampas, armas improvisadas, cocina y medicina.
 - 4 habilidades que suben con el uso y con libros.
 - Muerte permanente: si uno muere, vuelve al amanecer con un personaje nuevo
@@ -57,7 +68,9 @@ worldgen.go    generación procedural del mapa y de los edificios
 defs.go        objetos, recetas, tablas de botín, tipos de edificio
 save.go        guardado y carga (gzip + JSON)
 platform*.go   navegador, UPnP, consola de Windows
-web/           cliente: render isométrico, interfaz, sonido
+web/           cliente: motor de sprites 3D (r3d.js), personajes y animaciones
+               (chars.js), escenario (art.js), efectos y sangre (fx.js),
+               render isométrico, interfaz y sonido
 paquete/       LEEME.txt y lanzador de macOS que van dentro de los zips
 ```
 

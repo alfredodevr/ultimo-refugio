@@ -135,6 +135,7 @@ const UI = {
   },
 
   onJoined() {
+    UI.ready = true;
     $('menu').hidden = true;
     $('hud').hidden = false;
     $('opt-hint').checked = lsGet('ur_hint', '1') === '1';
@@ -256,8 +257,8 @@ const UI = {
     let s = `<div class="tn">${UI.esc(d.n)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
     if (d.d) s += `<div class="td">${UI.esc(d.d)}</div>`;
     const st = [];
-    if (d.c === 'weapon') st.push(`Daño ${d.dmg} · Alcance ${d.rg} · ${d.mu > 1 ? 'golpea a ' + d.mu : '1 objetivo'}`);
-    if (d.c === 'gun') { st.push(`Daño ${d.dmg}${d.pl > 1 ? '×' + d.pl : ''} · Alcance ${d.rg} · Cargador ${it.l || 0}/${d.mag}`); st.push(`Munición: ${S.items[d.am] ? S.items[d.am].n : d.am} · ¡Muy ruidosa!`); }
+    if (d.c === 'weapon') st.push(`Daño ${d.dmg} · Alcance ${d.rg} · ${d.mu > 1 ? 'golpea a ' + d.mu : '1 objetivo'}${d.au ? ' · mantén pulsado' : ''}`);
+    if (d.c === 'gun') { st.push(`Daño ${d.dmg}${d.pl > 1 ? '×' + d.pl : ''} · Alcance ${d.rg} · Cargador ${it.l || 0}/${d.mag}${d.au ? ' · automática' : ''}`); st.push(`Munición: ${S.items[d.am] ? S.items[d.am].n : d.am} · ${(d.no || 0) < 10 ? 'Silenciosa' : '¡Muy ruidosa!'}`); }
     if (d.hu) st.push(`Hambre ${d.hu > 0 ? '+' : ''}${d.hu}`);
     if (d.th) st.push(`Sed ${d.th > 0 ? '+' : ''}${d.th}`);
     if (d.en) st.push(`Energía ${d.en > 0 ? '+' : ''}${d.en}`);
@@ -489,7 +490,7 @@ const UI = {
     if (d) {
       if (d.c === 'gun') sub = `${w.l || 0}/${d.mag} · reserva ${invCount(d.am)}`;
       else if (d.c === 'throw') sub = `×${w.n} · clic para lanzar`;
-      else if (d.dur) sub = `Estado ${Math.round((w.d || 0) / d.dur * 100)}%`;
+      else if (d.dur) sub = `${d.id === 'motosierra' ? 'Gasolina' : 'Estado'} ${Math.round((w.d || 0) / d.dur * 100)}%`;
     }
     box.innerHTML = `<img src="${iconURL(d ? d.i : 'stone:#e8b98f')}"><div><div class="nm">${UI.esc(d ? d.n : 'Puños')}</div><div class="sub">${UI.esc(sub)}</div></div>`;
     const hb = $('hotbar'); hb.innerHTML = '';

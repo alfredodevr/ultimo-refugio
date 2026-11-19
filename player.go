@@ -382,7 +382,7 @@ func (g *Game) hurtPlayer(p *Player, z *Zombie) {
 	if p.Bleed > 1 {
 		p.Bleed = 1
 	}
-	g.ev(p.X, p.Y, "hurt", p.ID, r2(p.X), r2(p.Y))
+	g.ev(p.X, p.Y, "hurt", p.ID, r2(p.X), r2(p.Y), int(dmg))
 	if p.HP <= 0 {
 		g.killPlayer(p, "devorado por zombis")
 	}
@@ -584,17 +584,19 @@ func (g *Game) attack(p *Player, ang, dist float64) {
 		case 3:
 			spread *= 0.8
 		}
-		snd := "pistol"
-		if def.ID == "escopeta" {
-			snd = "shotgun"
-		} else if def.ID == "rifle_caza" || def.ID == "fusil" {
-			snd = "rifle"
+		snd := gunSound[def.ID]
+		if snd == "" {
+			snd = "pistol"
 		}
 		var ends []float64
 		for k := 0; k < def.Pel; k++ {
 			a := ang + (g.rng.Float64()-0.5)*2*spread
 			ex, ey := g.shoot(p, def, a)
 			ends = append(ends, r2(ex), r2(ey))
+			if def.Ammo == "virotes" && g.rng.Float64() < 0.7 {
+				bx, by := ex-math.Cos(a)*0.3, ey-math.Sin(a)*0.3
+				g.dropAt(bx, by, []*Item{{ID: "virotes", N: 1}}, "")
+			}
 		}
 		g.ev(p.X, p.Y, "shot", p.ID, r2(p.X), r2(p.Y), snd, ends)
 		g.noise(p.X, p.Y, def.Noise, nil)
@@ -631,6 +633,16 @@ func (g *Game) attack(p *Player, ang, dist float64) {
 			}
 			g.noise(tx, ty, 14, nil)
 			g.ev(tx, ty, "snd", "molotov", r2(tx), r2(ty))
+		} else if kind == "grenade" || kind == "pipebomb" {
+			r, dmg := 3.2, 170.0
+			if kind == "pipebomb" {
+				r, dmg = 2.4, 120
+			}
+			g.bombs = append(g.bombs, &Bomb{X: tx, Y: ty, T: 1.3, R: r, Dmg: dmg, By: p})
+			g.ev(tx, ty, "snd", "pick", r2(tx), r2(ty))
+		} else if kind == "flare" {
+			g.lures = append(g.lures, &Lure{X: tx, Y: ty, T: 30, R: 34, Snd: "flare"})
+			g.evGlobal("flare", r2(tx), r2(ty), 30)
 		} else {
 			g.lures = append(g.lures, &Lure{X: tx, Y: ty, T: 25, R: 30, Snd: "clock"})
 		}
@@ -722,6 +734,14 @@ func (g *Game) shoot(p *Player, def *ItemDef, ang float64) (float64, float64) {
 }
 
 func (g *Game) melee(p *Player, def *ItemDef, ang float64) {
+	if def.ID == "motosierra" && p.Weapon != nil && p.Weapon.D <= 0 {
+		p.atkCD = 0.6
+		if p.hintTree <= 0 || g.Time-p.hintTree > 20 {
+			p.hintTree = g.Time
+			g.msg(p, "warn", "La motosierra no tiene gasolina. Repóstala con un bidón de gasolina (tecla B → Armas).")
+		}
+		return
+	}
 	lvl := float64(skillLevel(p.Skills["lucha"]))
 	weak := 1.0
 	if p.Stamina < def.Stam {
@@ -737,6 +757,33 @@ func (g *Game) melee(p *Player, def *ItemDef, ang float64) {
 	}
 	p.atkCD = cd
 	dx, dy := math.Cos(ang), math.Sin(ang)
+	if p.Weapon == nil {
+		// pisotón: remata a un zombi derribado delante
+		var best *Zombie
+		bd := 1.25
+		for _, z := range g.zombies {
+			if z.dead || z.State != ZS_DOWN {
+				continue
+			}
+			d := math.Hypot(z.X-p.X, z.Y-p.Y)
+			if d < bd && (d < 0.4 || angDiff(math.Atan2(z.Y-p.Y, z.X-p.X), ang) < 1.2) {
+				best, bd = z, d
+			}
+		}
+		if best != nil {
+			p.atkCD = 0.55
+			dmg := 22 * (1 + 0.1*lvl) * weak
+			crit := g.rng.Float64() < 0.25+0.04*lvl
+			if crit {
+				dmg *= 2
+			}
+			g.hurtZombie(best, dmg, p, 0, dx, dy, crit)
+			g.addXP(p, "lucha", 3)
+			g.noise(p.X, p.Y, 4, nil)
+			g.ev(p.X, p.Y, "swing", p.ID, r2(ang), 1, "stomp")
+			return
+		}
+	}
 	type cand struct {
 		z *Zombie
 		d float64
@@ -816,11 +863,16 @@ func (g *Game) melee(p *Player, def *ItemDef, ang float64) {
 	if hit {
 		h = 1
 	}
-	g.ev(p.X, p.Y, "swing", p.ID, r2(ang), h)
+	if def.ID != "motosierra" || g.tick%4 == 0 {
+		g.ev(p.X, p.Y, "swing", p.ID, r2(ang), h)
+	}
 	if hit && p.Weapon != nil && def.Dur > 0 {
 		p.Weapon.D--
 		p.invDirty = true
-		if p.Weapon.D <= 0 {
+		if def.ID == "motosierra" && p.Weapon.D <= 0 {
+			p.Weapon.D = 0
+			g.msg(p, "warn", "La motosierra se ha quedado sin gasolina.")
+		} else if p.Weapon.D <= 0 {
 			g.msg(p, "bad", "¡Tu "+def.Name+" se ha roto!")
 			g.ev(p.X, p.Y, "snd", "break", r2(p.X), r2(p.Y))
 			p.Weapon = nil
@@ -828,6 +880,64 @@ func (g *Game) melee(p *Player, def *ItemDef, ang float64) {
 		}
 	}
 }
+
+// shove: empujón con clic derecho; no hace daño pero aparta, aturde y puede derribar.
+func (g *Game) shove(p *Player, ang float64) {
+	if !p.Alive || p.Sleeping || p.atkCD > 0 {
+		return
+	}
+	if p.action != nil && p.action.Kind != "reload" {
+		p.action = nil
+	}
+	p.atkCD = 0.55
+	p.A = ang
+	p.Stamina = math.Max(0, p.Stamina-7)
+	weak := 1.0
+	if p.Stamina <= 1 {
+		weak = 0.5
+	}
+	dx, dy := math.Cos(ang), math.Sin(ang)
+	hit := 0
+	for _, z := range g.zombies {
+		if z.dead || z.State == ZS_DOWN {
+			continue
+		}
+		d := math.Hypot(z.X-p.X, z.Y-p.Y)
+		if d > 1.25 || (d > 0.35 && angDiff(math.Atan2(z.Y-p.Y, z.X-p.X), ang) > 1.1) || !g.meleePath(p.X, p.Y, z.X, z.Y) {
+			continue
+		}
+		hit = 1
+		k := 0.9 * weak
+		if z.Type == ZT_FAT {
+			k *= 0.4
+		}
+		nx, ny := z.X+dx*k*0.6, z.Y+dy*k*0.6
+		if !g.zblocked(nx, ny) {
+			z.X, z.Y = nx, ny
+		}
+		pk := 0.28
+		if z.Stun > 0 {
+			pk = 0.6
+		}
+		if z.Type == ZT_FAT {
+			pk *= 0.3
+		}
+		if g.rng.Float64() < pk*weak {
+			g.knockDown(z, dx, dy)
+		} else if z.Stun < 0.7*weak {
+			z.Stun = 0.7 * weak
+		}
+		if z.State == ZS_WINDUP {
+			z.State = ZS_CHASE
+			z.Rec = 0.3
+		}
+	}
+	g.noise(p.X, p.Y, 3, nil)
+	g.ev(p.X, p.Y, "swing", p.ID, r2(ang), hit, "shove")
+}
+
+var gunSound = map[string]string{"pistola": "pistol", "revolver": "pistol", "subfusil": "pistol", "escopeta": "shotgun",
+	"escopeta_recortada": "shotgun", "rifle_caza": "rifle", "fusil": "rifle", "ballesta": "crossbow"}
 
 // --- gestión de mensajes del cliente ------------------------------------------
 
@@ -896,6 +1006,8 @@ func (g *Game) handle(c *Client, m *inMsg) {
 		}
 	case "atk":
 		g.attack(p, m.A, m.D)
+	case "shove":
+		g.shove(p, m.A)
 	case "rl":
 		g.reload(p)
 	case "fl":
@@ -1694,6 +1806,26 @@ func (g *Game) craft(p *Player, id string) {
 	}
 	if e := g.checkRecipe(p, r); e != "" {
 		g.msg(p, "warn", e)
+		return
+	}
+	if r.ID == "repostar" {
+		saw := p.Weapon
+		if saw == nil || saw.ID != "motosierra" {
+			saw = findItem(p.Inv, "motosierra", false)
+		}
+		if saw == nil {
+			g.msg(p, "warn", "No tienes motosierra.")
+			return
+		}
+		for _, in := range r.In {
+			if in.Item != "motosierra" {
+				p.removeIng(in)
+			}
+		}
+		saw.D = items["motosierra"].Dur
+		g.giveOrDrop(p, g.newItem("bidon_vacio", 1))
+		g.msg(p, "good", "Motosierra repostada.")
+		p.invDirty = true
 		return
 	}
 	for _, in := range r.In {

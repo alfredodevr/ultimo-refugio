@@ -86,6 +86,7 @@ Si cambiáis de puerto: UltimoRefugio.exe -port 28000
   C .............. sigilo (agachado, lento y silencioso)
   Ratón .......... apuntar  -  Clic izquierdo / Espacio: atacar,
                    disparar o lanzar
+  Clic derecho ... empujón (aparta, aturde y a veces derriba)
   E .............. interactuar (abrir, saquear, beber, dormir...)
   Q .............. acción secundaria (barricadas, llenar botellas...)
   R .............. recargar           F ............ linterna
@@ -118,6 +119,14 @@ Si cambiáis de puerto: UltimoRefugio.exe -port 28000
    de caza y pesca, almacén, taller, granja (semillas y pozo), cabaña
    de caza en el bosque, campamento abandonado, control militar en la
    carretera sur y la BASE MILITAR al noreste.
+ - DERRIBOS: los golpes fuertes y los empujones tumban a los zombis.
+   En el suelo reciben más daño, y sin arma puedes rematarlos de un
+   pisotón (atacar a un zombi derribado).
+ - Hay 24 armas cuerpo a cuerpo (cuchillos, bates, hachas, machete,
+   katana, mazo, pico, palos de golf y hockey, motosierra...) y 8 de
+   fuego (pistola, revólver, subfusil, escopetas, rifles y una ballesta
+   silenciosa cuyos virotes se recuperan). Granadas y bombas caseras
+   barren grupos enteros; las bengalas iluminan y atraen zombis.
  - Las puertas cerradas con llave se fuerzan con una palanca, o a
    golpes (hacha, mazo). También podéis entrar rompiendo una ventana.
  - Construcción (tecla B): barricadas en puertas y ventanas, muros de

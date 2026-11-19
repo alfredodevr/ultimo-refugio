@@ -16,7 +16,7 @@ const M = { x: innerWidth / 2, y: innerHeight / 2, down: false, clicked: false, 
 
 function b64(s) { const bin = atob(s || ''); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function r2(v) { return Math.round(v * 100) / 100; }
-const LOUD = { pistol: 46, shotgun: 54, rifle: 56, alarm: 60, horde: 999, powerdown: 999, glass: 30, tree: 30, molotov: 34, clock: 32, levelup: 6 };
+const LOUD = { boom: 70, chainsaw: 44, crossbow: 10, flare: 18, pistol: 46, shotgun: 54, rifle: 56, alarm: 60, horde: 999, powerdown: 999, glass: 30, tree: 30, molotov: 34, clock: 32, levelup: 6 };
 
 // ------------------------------------------------------------------ red
 function connect(name, look) {
@@ -75,8 +75,35 @@ function onInit(m) {
   S.px = m.x; S.py = m.y; S.cam = { x: m.x, y: m.y };
   S.players.clear(); S.zombies.clear(); S.corpses = []; S.effects = []; S.texts = [];
   S.joined = true; S.visDirty = true;
-  RN.plain = []; RN.wallS = [];
-  UI.onJoined();
+  prepareGraphics(() => UI.onJoined());
+}
+
+// genera por adelantado suelos, objetos cercanos y el personaje propio
+function prepareGraphics(done) {
+  const jobs = [];
+  const used = new Set();
+  const cx = Math.floor(S.px), cy = Math.floor(S.py), R = 26;
+  for (let y = Math.max(0, cy - R); y < Math.min(S.H, cy + R); y++) for (let x = Math.max(0, cx - R); x < Math.min(S.W, cx + R); x++) {
+    const i = y * S.W + x, gk = S.grounds[S.ground[i]];
+    const k = gk + (x & 3) + '_' + (y & 3);
+    if (!used.has(k)) { used.add(k); jobs.push(() => ART.ground(gk, x & 3, y & 3, 0)); if (gk === 'water') jobs.push(() => { ART.ground(gk, x & 3, y & 3, 1); ART.ground(gk, x & 3, y & 3, 2); }); }
+    const o = S.obj[i];
+    if (o) jobs.push(() => { const op = objOpts(x, y, o); ART.obj(S.objs[o].k, op); if (!S.bld[i]) ART.objShadow(S.objs[o].k, op); });
+    const b = S.bld[i];
+    if (b) jobs.push(() => roofSprite(x, y, b));
+  }
+  const L = CH.lookPlayer(UI.look || 0, null, null, null);
+  for (let d = 0; d < 16; d++) for (const [a, n] of [['idle', 4], ['walk', 8]]) for (let f = 0; f < n; f++) jobs.push(() => CH.get(L, a, f / n, d * Math.PI / 8, true));
+  $('loading').hidden = false; $('menu').hidden = true;
+  let i = 0;
+  const step = () => {
+    const t0 = performance.now();
+    while (i < jobs.length && performance.now() - t0 < 40) { try { jobs[i](); } catch (e) { console.error(e); } i++; }
+    $('load-fill').style.width = Math.round(i / jobs.length * 100) + '%';
+    if (i < jobs.length) setTimeout(step, 0);
+    else { $('loading').hidden = true; done(); }
+  };
+  step();
 }
 
 function newPlayer(id) { return { id, name: '?', look: 0, alive: true, on: true, rx: undefined, ry: undefined, ra: 0, walk: 0, m: 0, swing: 0, hurt: 0, hp: 100 }; }
@@ -115,7 +142,9 @@ function onSnap(m) {
     const [id, x, y, ang, mv, hp, fl] = a;
     let p = S.players.get(id);
     if (!p) { p = newPlayer(id); S.players.set(id, p); }
-    p.hp = hp; p.alive = !!(fl & 1); p.sleeping = !!(fl & 2); p.fl = !!(fl & 4); p.on = true;
+    const al = !!(fl & 1);
+    if (p.alive && !al) p.diedAt = performance.now();
+    p.hp = hp; p.alive = al; p.sleeping = !!(fl & 2); p.fl = !!(fl & 4); p.on = true;
     if (id !== S.myId) {
       p.gx = x; p.gy = y; p.ga = ang; p.m = mv;
       if (p.rx === undefined || Math.hypot(p.rx - x, p.ry - y) > 4) { p.rx = x; p.ry = y; p.ra = ang; }
@@ -127,7 +156,8 @@ function onSnap(m) {
   for (const a of m.z || []) {
     const [id, x, y, d, st, ty, v] = a;
     let z = S.zombies.get(id);
-    if (!z) { z = { id, rx: x, ry: y, rd: d, walk: Math.random() * 6, v, ty, atk: 0, flash: 0 }; S.zombies.set(id, z); }
+    if (!z) { z = { id, rx: x, ry: y, rd: d, walk: Math.random() * 6, v, ty, atk: 0, flash: 0, st, stT: 1, spd: 0 }; S.zombies.set(id, z); }
+    if (z.st !== st) { z.stT = 0; if (st === 6 && z.st !== 6 && z.fallF === undefined) z.fallF = Math.random() < 0.5; if (st !== 6 && st !== 7) z.fallF = undefined; }
     z.gx = x; z.gy = y; z.gd = d; z.st = st; z.ty = ty;
     if (Math.hypot(z.rx - x, z.ry - y) > 3) { z.rx = x; z.ry = y; }
     seenZ.add(id);
@@ -147,8 +177,27 @@ function playAt(name, x, y, base = 1) {
   AU.play(name, v * base, pan);
 }
 function addText(x, y, s, col, crit) { S.texts.push({ x, y, s, col, crit, t: 0, life: crit ? 1.1 : 0.8 }); if (S.texts.length > 40) S.texts.shift(); }
-function addBlood(x, y, n) {
-  for (let i = 0; i < n; i++) S.effects.push({ k: 'blood', x, y, z: 22 + Math.random() * 10, vx: (Math.random() - 0.5) * 2.4, vy: (Math.random() - 0.5) * 2.4, vz: 40 + Math.random() * 90, t: 0, life: 0.9 });
+// animación de ataque según el arma
+const ATK_DUR = { swing1: 0.42, swing2: 0.55, stab: 0.34, shove: 0.36, stomp: 0.45, throw: 0.5, shoot: 0.2, chainsaw: 0.3 };
+function attackAnim(wid, kind) {
+  if (kind === 'shove') return 'shove';
+  if (kind === 'stomp') return 'stomp';
+  const w = wid && CH.WEAP[wid];
+  if (!w) return 'stab';
+  switch (w.g) {
+    case 2: return 'swing2';
+    case 1: return 'swing1';
+    case 's': case 's2': return 'stab';
+    case 'c': return 'chainsaw';
+    case 't': return 'throw';
+    default: return 'shoot';
+  }
+}
+function startAct(p, anim, dur) { if (!p) return; dur = dur || ATK_DUR[anim] || 0.4; p.act = { a: anim, t: dur, d: dur }; }
+function nearestZombie(x, y, maxD) {
+  let best = null, bd = maxD;
+  for (const z of S.zombies.values()) { const d = Math.hypot(z.rx - x, z.ry - y); if (d < bd) { bd = d; best = z; } }
+  return best;
 }
 function onEvent(e) {
   switch (e[0]) {
@@ -156,53 +205,79 @@ function onEvent(e) {
       if (e[1] === 'alarm' || e[1] === 'clock') S.effects.push({ k: 'ring', x: e[2], y: e[3], r: e[1] === 'alarm' ? 9 : 5, t: 0, life: 1 });
       break;
     case 'hit': {
-      const [, x, y, dmg, crit] = e;
+      const [, x, y, dmg, crit, ang] = e;
       addText(x, y, String(dmg), crit ? '#ffd34a' : '#ffffff', !!crit);
-      addBlood(x, y, crit ? 9 : 4);
+      FX.bloodBurst(x, y, ang, crit ? 16 : 7 + Math.min(10, dmg / 6), crit ? 1.4 : 1);
+      FX.splat(x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.3, 0.12 + Math.min(0.25, dmg / 220), 0, 0.85);
+      if (ang !== undefined) FX.splat(x + Math.cos(ang) * 0.6, y + Math.sin(ang) * 0.6, 0.14 + Math.random() * 0.12, 0, 0.8);
       playAt(crit ? 'crit' : 'hit', x, y);
-      let best = null, bd = 0.7;
-      for (const z of S.zombies.values()) { const d = Math.hypot(z.rx - x, z.ry - y); if (d < bd) { bd = d; best = z; } }
-      if (best) best.flash = 0.12;
+      const z = nearestZombie(x, y, 0.8);
+      if (z) z.flash = 0.12;
+      if (crit) S.shake = Math.max(S.shake, 0.12);
       break;
     }
     case 'zdie': {
-      const [, x, y, ty, v, dir] = e;
-      const lk = zombieLook({ v, ty, rd: dir, walk: 0 }, 7);
-      S.corpses.push({ x, y, look: lk, t: 0, life: 160 });
-      if (S.corpses.length > 70) S.corpses.shift();
-      addBlood(x, y, 10);
+      const [, x, y, ty, v, dir, gore] = e;
+      const lk = zombieLook(ty, v);
+      S.corpses.push({ x, y, look: lk, ang: dir, anim: v % 2 ? 'die' : 'dieF', t: 0, life: 240 });
+      if (S.corpses.length > 60) S.corpses.shift();
+      FX.bloodBurst(x, y, undefined, gore ? 26 : 12, gore ? 1.5 : 1);
+      FX.splat(x, y, gore ? 0.75 : 0.55, 1, 0.9);
+      if (gore) { FX.gibs(x, y, 9); S.shake = Math.max(S.shake, 0.15); }
       break;
     }
     case 'swing': {
-      const [, pid, ang, hit] = e;
+      const [, pid, ang, hit, kind] = e;
       const p = S.players.get(pid);
-      if (pid !== S.myId && p) { p.swing = 0.22; p.ra = ang; playAt('swing', p.rx, p.ry, 0.8); }
-      if (p) S.effects.push({ k: 'arc', x: pid === S.myId ? S.px : p.rx, y: pid === S.myId ? S.py : p.ry, a: ang, r: 1.1, t: 0, life: 0.18 });
+      if (pid !== S.myId && p) { p.ra = ang; startAct(p, attackAnim(p.w, kind)); playAt('swing', p.rx, p.ry, 0.8); }
       break;
     }
     case 'shot': {
       const [, pid, x, y, snd, ends] = e;
-      for (let i = 0; i + 1 < (ends || []).length; i += 2) S.effects.push({ k: 'tracer', x, y, x2: ends[i], y2: ends[i + 1], t: 0, life: 0.09 });
-      S.effects.push({ k: 'flash', x, y, t: 0, life: 0.07 });
-      if (pid !== S.myId) playAt(snd, x, y);
+      const p = S.players.get(pid);
+      let ang = p ? (pid === S.myId ? S.pa : p.ra) : 0;
+      for (let i = 0; i + 1 < (ends || []).length; i += 2) {
+        S.effects.push({ k: 'tracer', x, y, x2: ends[i], y2: ends[i + 1], t: 0, life: 0.09 });
+        if (!nearestZombie(ends[i], ends[i + 1], 0.6)) FX.puff(ends[i], ends[i + 1]);
+        ang = Math.atan2(ends[i + 1] - y, ends[i] - x);
+      }
+      S.effects.push({ k: 'flash', x, y, a: ang, t: 0, life: 0.07 });
+      if (snd !== 'crossbow') FX.casing(x, y, ang);
+      if (pid !== S.myId) { playAt(snd, x, y); if (p) { startAct(p, 'shoot'); p.aimT = 1.5; p.ra = ang; } }
       break;
     }
     case 'throw': {
       const [, pid, x, y, tx, ty, kind] = e;
       S.effects.push({ k: 'proj', x0: x, y0: y, x1: tx, y1: ty, x, y, kind, t: 0, life: 0.45 });
       playAt('swing', x, y, 0.7);
+      const p = S.players.get(pid); if (p && pid !== S.myId) startAct(p, 'throw');
+      break;
+    }
+    case 'boom': {
+      const [, x, y, r] = e;
+      FX.boom(x, y, r || 2.5);
+      playAt('boom', x, y);
+      const [lx, ly] = listener();
+      S.shake = Math.max(S.shake, Math.max(0, 0.6 - Math.hypot(x - lx, y - ly) / 30));
       break;
     }
     case 'hurt': {
-      const [, pid, x, y] = e;
-      addBlood(x, y, 6);
+      const [, pid, x, y, dmg] = e;
+      FX.bloodBurst(x, y, undefined, 10, 1);
+      FX.splat(x, y, 0.15 + Math.random() * 0.1, 0, 0.85);
       const p = S.players.get(pid); if (p) p.hurt = 0.18;
-      if (pid === S.myId) { S.hurtFlash = 0.55; S.shake = 0.25; AU.play('hurt', 0.9); }
+      if (pid === S.myId) { S.hurtFlash = 0.55; S.shake = 0.25; AU.play('hurt', 0.9); FX.hurtScreen(dmg || 8); }
       else playAt('hurt', x, y, 0.7);
       break;
     }
-    case 'pdie': addBlood(e[2], e[3], 18); break;
-    case 'zatk': { const z = S.zombies.get(e[1]); if (z) { z.atk = 0.45; if (Math.random() < 0.4) playAt('groan', z.rx, z.ry, 0.8); } break; }
+    case 'pdie': {
+      FX.bloodBurst(e[2], e[3], undefined, 24, 1.3); FX.splat(e[2], e[3], 0.7, 1, 0.95);
+      const p = S.players.get(e[1]); if (p) p.diedAt = performance.now();
+      break;
+    }
+    case 'zatk': { const z = S.zombies.get(e[1]); if (z) { z.atk = 0.5; if (Math.random() < 0.4) playAt('groan', z.rx, z.ry, 0.8); } break; }
+    case 'flare': S.effects.push({ k: 'flare', x: e[1], y: e[2], t: 0, life: e[3] || 30 }); break;
+    case 'zfall': { const z = S.zombies.get(e[1]); if (z) { z.fallF = !!e[2]; FX.puff(z.rx, z.ry, '120,110,95'); } playAt('thump', e[3] || 0, e[4] || 0, 0.8); break; }
   }
 }
 
@@ -339,6 +414,7 @@ function setupCanvasInput() {
       M.down = true; M.clicked = true;
     } else if (e.button === 2) {
       if (S.build) { S.build = null; return; }
+      doShove();
     }
   });
   addEventListener('mouseup', (e) => { if (e.button === 0) M.down = false; });
@@ -381,18 +457,34 @@ function doAttack() {
   if (S.me.fa > 85 && (!d || d.c === 'weapon')) cd *= 1.25;
   const [ax, ay] = screenToWorld(M.x, M.y + 20 * S.zoom);
   const dist = Math.hypot(ax - S.px, ay - S.py);
+  const mine = S.players.get(S.myId);
   if (d && d.c === 'gun') {
     if (!S.eq.w.l) { AU.play('click', 0.6); S.atkCD = 0.32; send({ t: 'atk', a: r2(S.pa), d: r2(dist) }); return; }
-    AU.play(d.id === 'escopeta' ? 'shotgun' : (d.id === 'pistola' ? 'pistol' : 'rifle'), 1);
-    S.shake = Math.max(S.shake, d.id === 'escopeta' ? 0.18 : 0.1);
+    AU.play(GUN_SND[d.id] || 'rifle', 1);
+    S.shake = Math.max(S.shake, d.id === 'escopeta' || d.id === 'escopeta_recortada' ? 0.2 : 0.1);
+    if (mine) { startAct(mine, 'shoot'); mine.aimT = 1.5; }
   } else if (d && d.c === 'throw') {
     cd = 0.8;
+    startAct(mine, 'throw');
   } else {
     if (S.me.st < 3 && !d) cd = 0.6;
-    S.swing = 0.22; AU.play('swing', 0.75);
+    let kind = '';
+    if (!d) { const z = nearestZombie(S.px + Math.cos(S.pa) * 0.6, S.py + Math.sin(S.pa) * 0.6, 0.9); if (z && z.st === 6) kind = 'stomp'; }
+    const an = attackAnim(d ? d.id : '', kind);
+    startAct(mine, an, Math.min(ATK_DUR[an], Math.max(0.3, cd)));
+    AU.play(d && d.id === 'motosierra' ? 'chainsaw' : 'swing', 0.75);
   }
   S.atkCD = cd + 0.03;
   send({ t: 'atk', a: r2(S.pa), d: r2(dist) });
+}
+
+const GUN_SND = { pistola: 'pistol', revolver: 'pistol', subfusil: 'pistol', escopeta: 'shotgun', escopeta_recortada: 'shotgun', rifle_caza: 'rifle', fusil: 'rifle', ballesta: 'crossbow' };
+function doShove() {
+  if (!S.me.al || S.me.sl || S.atkCD > 0) return;
+  S.atkCD = 0.6;
+  startAct(S.players.get(S.myId), 'shove');
+  AU.play('swing', 0.6);
+  send({ t: 'shove', a: r2(S.pa) });
 }
 
 function placeBuild() {
@@ -425,7 +517,7 @@ function saveExplored() {
 
 // ------------------------------------------------------------------ bucle
 let lastT = performance.now(), sendT = 0, lastSent = { x: 0, y: 0, a: 0, m: -1, t: 0 }, visT = 0, stepT = 0, ambT = 0, saveT = 0;
-let lastFocusTile = -1;
+let lastFocusTile = -1, bleedT = 0;
 
 function update(dt, now) {
   const me = S.me;
@@ -505,36 +597,41 @@ function update(dt, now) {
   // jugadores
   const mine = S.players.get(S.myId);
   if (mine) {
+    mine.spd = moving ? 1 : 0;
     mine.rx = S.px; mine.ry = S.py; mine.ra = S.pa; mine.m = S.mv; mine.walk = S.walk; mine.swing = S.swing;
     mine.sleeping = !!me.sl; mine.alive = alive;
     if (mine.hurt > 0) mine.hurt -= dt;
+    if (mine.act) mine.act.t -= dt;
+    if (mine.aimT > 0) mine.aimT -= dt;
+    if (mine.w !== (S.eq.w ? S.eq.w.id : undefined)) mine.w = S.eq.w ? S.eq.w.id : undefined;
   }
   for (const p of S.players.values()) {
     if (p.id === S.myId || p.gx === undefined) continue;
     const ox = p.rx, oy = p.ry, kk = Math.min(1, dt * 12);
     p.rx += (p.gx - p.rx) * kk; p.ry += (p.gy - p.ry) * kk;
     let da = ((p.ga - p.ra + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.ra += da * kk;
-    p.walk += Math.hypot(p.rx - ox, p.ry - oy) * 6;
+    const md = Math.hypot(p.rx - ox, p.ry - oy);
+    p.walk += md; p.spd = (p.spd || 0) * 0.85 + (md / dt) * 0.15;
     if (p.swing > 0) p.swing -= dt;
     if (p.hurt > 0) p.hurt -= dt;
+    if (p.act) p.act.t -= dt;
+    if (p.aimT > 0) p.aimT -= dt;
   }
   // zombis
   for (const z of S.zombies.values()) {
     const ox = z.rx, oy = z.ry, kk = Math.min(1, dt * 9);
     z.rx += (z.gx - z.rx) * kk; z.ry += (z.gy - z.ry) * kk;
     let da = ((z.gd - z.rd + Math.PI * 3) % (Math.PI * 2)) - Math.PI; z.rd += da * Math.min(1, dt * 8);
-    z.walk += Math.hypot(z.rx - ox, z.ry - oy) * 6;
+    const md = Math.hypot(z.rx - ox, z.ry - oy);
+    z.walk += md; z.spd = (z.spd || 0) * 0.85 + (md / dt) * 0.15; z.stT = (z.stT || 0) + dt;
     if (z.atk > 0) z.atk -= dt;
     if (z.flash > 0) z.flash -= dt;
     if (z.st === 3 && z.seen && Math.random() < dt * 0.25) playAt('groan', z.rx, z.ry, 0.6);
   }
   // efectos
-  for (const e of S.effects) {
-    e.t += dt;
-    if (e.k === 'blood') { e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; e.vz -= 320 * dt; if (e.z < 0) { e.z = 0; e.vx = e.vy = e.vz = 0; } }
-    if (e.k === 'proj') { const f = Math.min(1, e.t / e.life); e.x = e.x0 + (e.x1 - e.x0) * f; e.y = e.y0 + (e.y1 - e.y0) * f; }
-  }
-  S.effects = S.effects.filter((e) => e.t < e.life);
+  FX.update(dt);
+  bleedT -= dt;
+  if (alive && me.bl > 0 && bleedT <= 0) { bleedT = 0.5 / Math.min(1, me.bl * 3 + 0.2); FX.splat(S.px + (Math.random() - 0.5) * 0.2, S.py + (Math.random() - 0.5) * 0.2, 0.04 + me.bl * 0.06, 0, 0.8); }
   for (const t of S.texts) t.t += dt;
   S.texts = S.texts.filter((t) => t.t < t.life);
   for (const c of S.corpses) c.t += dt;
@@ -588,7 +685,7 @@ function frame(now) {
   S.cam.x += (sx + sy) / 64; S.cam.y += (sy - sx) / 64;
   try { render(now); } catch (e) { console.error(e); }
   S.cam.x = cx; S.cam.y = cy;
-  if (S.joined) { try { UI.update(dt, now); } catch (e) { console.error(e); } }
+  if (S.joined && UI.ready) { try { UI.update(dt, now); } catch (e) { console.error(e); } }
 }
 
 function showLost(msg) {

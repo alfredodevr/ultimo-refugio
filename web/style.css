@@ -206,3 +206,8 @@ input[type=checkbox] { accent-color: var(--accent); vertical-align: middle; }
   #minimap { width: 140px; height: 140px; }
   #keyhint { display: none; }
 }
+
+.load-box { position: relative; max-width: 560px; margin: 22vh auto 0; text-align: center; padding: 0 16px; }
+#load-lbl { margin: 22px 0 10px; color: var(--accent-2); }
+.load-track { height: 10px; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+#load-fill { height: 100%; width: 0; background: linear-gradient(90deg, #95661c, #f0c46a); transition: width .1s; }

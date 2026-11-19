@@ -121,6 +121,7 @@
             <tr><td>Mayús</td><td>Correr (gasta resistencia y hace ruido)</td></tr>
             <tr><td>C</td><td>Sigilo: agachado, lento y silencioso</td></tr>
             <tr><td>Ratón</td><td>Apuntar · Clic izquierdo o Espacio: atacar / disparar / lanzar</td></tr>
+            <tr><td>Clic derecho</td><td>Empujón: aparta, aturde y a veces derriba</td></tr>
             <tr><td>E</td><td>Interactuar (abrir, saquear, dormir, beber…)</td></tr>
             <tr><td>Q</td><td>Acción secundaria (barricadas, llenar botellas…)</td></tr>
             <tr><td>R</td><td>Recargar arma de fuego</td></tr>
@@ -145,6 +146,8 @@
             <li><b>Heridas:</b> si sangras, véndate (H). Una herida sin desinfectar puede infectarse: usa desinfectante o antibióticos.</li>
             <li><b>Mordida:</b> puede contagiarte el virus. Aparecerá fiebre y morirás en menos de dos días… salvo que encuentres un <b>antiviral</b> (hospital, enfermería militar, farmacia).</li>
             <li><b>Lugares especiales:</b> comisaría (armas), hospital (medicinas), ferretería (herramientas), tienda de caza, granja (semillas), cabaña en el bosque y la <b>base militar</b> (lo mejor… y lo más peligroso).</li>
+            <li><b>Derribos:</b> los golpes fuertes y los empujones tumban zombis. En el suelo reciben más daño; sin arma, atacar a uno derribado es un <b>pisotón</b> que lo remata.</li>
+            <li><b>Armas:</b> la ballesta es silenciosa y sus virotes se recuperan; la motosierra destroza todo pero se oye en todo el barrio; granadas y bombas caseras limpian grupos (¡no te quedes cerca!); las bengalas iluminan y atraen a los zombis.</li>
             <li>Construye: barricadas en puertas y ventanas, muros, cofres, fogatas, huertos y trampas de púas. Necesitarás martillo, clavos y tablas (sierra + troncos).</li>
             <li>Cada noche hay posibilidad de <b>horda</b>, y crece con los días. Fortificad un refugio.</li>
             <li>Si mueres y tu compañero sigue vivo, volverás con un personaje nuevo al amanecer. <b>Si morís los dos, la partida termina.</b></li>
@@ -184,11 +187,16 @@
   <div id="lost" class="overlay deathbg" hidden><div class="center-box"><div class="big-t">Conexión perdida</div><div id="lost-note" class="small"></div><button class="btn big" onclick="location.reload()">Volver al menú</button></div></div>
 </div>
 
+<div id="loading" class="screen" hidden><div class="menu-bg"></div><div class="load-box"><h1 class="logo">ÚLTIMO <span>REFUGIO</span></h1><div id="load-lbl">Preparando gráficos…</div><div class="load-track"><div id="load-fill"></div></div><div class="small muted">Se generan las texturas y los modelos 3D la primera vez que entras.</div></div></div>
 <div id="tooltip" hidden></div>
 <div id="ctx" hidden></div>
 <div id="toast" hidden></div>
 
 <script src="sprites.js"></script>
+<script src="r3d.js"></script>
+<script src="chars.js"></script>
+<script src="art.js"></script>
+<script src="fx.js"></script>
 <script src="audio.js"></script>
 <script src="render.js"></script>
 <script src="ui.js"></script>

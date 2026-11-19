@@ -574,7 +574,7 @@ func (ge *gen) makeBuilding(typ string, x, y, bw, bh, side int) *Building {
 		ge.guarantee(b, O_GUNLOCKER, "escopeta", 1)
 		ge.guarantee(b, O_GUNLOCKER, "cartuchos", 12)
 	case "fire":
-		ge.guarantee(b, O_LOCKER, "hacha", 1)
+		ge.guarantee(b, O_LOCKER, "hacha_bombero", 1)
 	case "cabin":
 		if typ == "cabana" {
 			ge.guarantee(b, O_CRATE, "rifle_caza", 1)
@@ -605,7 +605,7 @@ func (ge *gen) makeBuilding(typ string, x, y, bw, bh, side int) *Building {
 
 	// zombis en el interior
 	area := float64(iw * ih)
-	nz := int(area*bt.ZDens/100 + ge.r.Float64())
+	nz := int(area*bt.ZDens*1.15/100 + ge.r.Float64())
 	for k := 0; k < nz; k++ {
 		for try := 0; try < 20; try++ {
 			zx, zy := ge.rint(ix, ix+iw-1), ge.rint(iy, iy+ih-1)
@@ -1623,7 +1623,7 @@ func (ge *gen) outdoorZombies() {
 			}
 		}
 	}
-	add(150, 52, 52, 199, 199)
-	add(50, 4, 4, w.W-5, w.H-5)
+	add(180, 52, 52, 199, 199)
+	add(60, 4, 4, w.W-5, w.H-5)
 	add(6, 22, 164, 54, 198)
 }

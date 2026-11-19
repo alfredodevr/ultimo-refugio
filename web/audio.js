@@ -83,6 +83,10 @@ const AU = {
       case 'clock': for (let i = 0; i < 10; i++) T(t + i * 0.09, 0.06, 'triangle', 1900, null, 0.22); break;
       case 'molotov': N(t, 0.1, 'highpass', 3000, 5000, 0.4); N(t + 0.05, 0.7, 'lowpass', 900, 300, 0.7); break;
       case 'powerdown': T(t, 1.1, 'sawtooth', 220, 30, 0.3); break;
+      case 'chainsaw': { const o = T(t, 0.16, 'sawtooth', 95 * r, 110, 0.32); void o; N(t, 0.16, 'bandpass', 1400, 1800, 0.25, 2); break; }
+      case 'boom': N(t, 1.4, 'lowpass', 900, 60, 1.6, 0.6); T(t, 0.8, 'sine', 70, 28, 1.4); N(t, 0.25, 'highpass', 1800, 900, 0.6); break;
+      case 'crossbow': T(t, 0.06, 'triangle', 300, 120, 0.35); N(t, 0.12, 'bandpass', 1200, 400, 0.25, 3); break;
+      case 'flare': N(t, 0.9, 'bandpass', 2500, 2000, 0.12, 0.8); break;
       case 'step': N(t, 0.04, 'lowpass', 500 * r, 200, 0.12); break;
       case 'ui': T(t, 0.03, 'triangle', 880, null, 0.1); break;
     }

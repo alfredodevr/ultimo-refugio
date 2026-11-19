@@ -116,6 +116,11 @@ type Lure struct {
 	Snd  string
 	tick float64
 }
+type Bomb struct {
+	X, Y, T, R, Dmg float64
+	By              *Player
+}
+
 type Heli struct {
 	X, Y   float64
 	T      float64
@@ -150,6 +155,7 @@ type Game struct {
 	HeliAt    float64
 	heli      *Heli
 	fires     []*Fire
+	bombs     []*Bomb
 	lures     []*Lure
 	InitialZ  int
 	Kills     int
@@ -634,6 +640,7 @@ func (g *Game) step(dt float64) {
 		}
 		g.updateZombies(dt)
 		g.updateFires(dt)
+		g.updateBombs(dt)
 		g.secAcc += dt
 		if g.secAcc >= 1 {
 			g.secAcc -= 1
@@ -945,6 +952,26 @@ func (g *Game) repopulate() {
 	}
 }
 
+func (g *Game) updateBombs(dt float64) {
+	if len(g.bombs) == 0 {
+		return
+	}
+	keep := g.bombs[:0]
+	var boom []*Bomb
+	for _, b := range g.bombs {
+		b.T -= dt
+		if b.T <= 0 {
+			boom = append(boom, b)
+		} else {
+			keep = append(keep, b)
+		}
+	}
+	g.bombs = keep
+	for _, b := range boom {
+		g.explode(b.X, b.Y, b.R, b.Dmg, b.By)
+	}
+}
+
 func (g *Game) updateFires(dt float64) {
 	if len(g.fires) == 0 {
 		return
@@ -990,6 +1017,55 @@ func (g *Game) updateFires(dt float64) {
 }
 
 // --- fin de partida ---------------------------------------------------------
+
+// explode: daño en área a zombis, jugadores y aberturas cercanas.
+func (g *Game) explode(x, y, r, dmg float64, by *Player) {
+	g.evGlobal("boom", r2(x), r2(y), r2(r))
+	g.noise(x, y, r*16, nil)
+	for _, z := range g.zombies {
+		if z.dead {
+			continue
+		}
+		d := math.Hypot(z.X-x, z.Y-y)
+		if d > r || !g.los(x, y, z.X, z.Y) {
+			continue
+		}
+		k := 1 - d/r
+		dx, dy := (z.X-x)/(d+0.01), (z.Y-y)/(d+0.01)
+		if k > 0.45 {
+			z.boom = true
+		}
+		g.hurtZombie(z, dmg*(0.25+0.75*k), by, 1.4*k+0.4, dx, dy, false)
+	}
+	for _, p := range g.players {
+		if !p.Alive || p.conn == nil || p.god {
+			continue
+		}
+		d := math.Hypot(p.X-x, p.Y-y)
+		if d > r || !g.los(x, y, p.X, p.Y) {
+			continue
+		}
+		p.HP -= dmg * 0.45 * (1 - d/r) * (1 - armorOf(p)*0.5)
+		p.Bleed = math.Min(1, p.Bleed+0.25)
+		g.ev(p.X, p.Y, "hurt", p.ID, r2(p.X), r2(p.Y), int(dmg*0.45*(1-d/r)))
+		if p.HP <= 0 {
+			g.killPlayer(p, "explosión")
+		}
+	}
+	cx, cy, ri := int(x), int(y), int(r)
+	for yy := cy - ri; yy <= cy+ri; yy++ {
+		for xx := cx - ri; xx <= cx+ri; xx++ {
+			if !g.w.in(xx, yy) || math.Hypot(float64(xx)+0.5-x, float64(yy)+0.5-y) > r {
+				continue
+			}
+			i := g.w.idx(xx, yy)
+			o := int(g.w.Obj[i])
+			if objDefs[o].HP > 0 && o != O_TREE && o != O_PINE {
+				g.damageTile(i, dmg*1.5, nil)
+			}
+		}
+	}
+}
 
 func (g *Game) checkGameOver() {
 	if g.Over || len(g.players) == 0 {
@@ -1177,7 +1253,7 @@ func (g *Game) sendSnapshots() {
 		for _, z := range g.zombies {
 			if math.Abs(z.X-fx) < 27 && math.Abs(z.Y-fy) < 27 {
 				st := z.State
-				if z.Stun > 0 {
+				if z.Stun > 0 && st != ZS_DOWN && st != ZS_GETUP {
 					st = 5
 				}
 				zl = append(zl, []interface{}{z.ID, r2(z.X), r2(z.Y), r2(z.Dir), st, z.Type, z.Var})

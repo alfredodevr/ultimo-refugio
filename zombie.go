@@ -10,6 +10,9 @@ const (
 	ZS_INVEST
 	ZS_CHASE
 	ZS_WINDUP
+	ZS_STUNVIS // sólo para el cliente (aturdido)
+	ZS_DOWN    // derribado en el suelo
+	ZS_GETUP   // levantándose
 )
 
 type Zombie struct {
@@ -35,6 +38,8 @@ type Zombie struct {
 	stuck   float64
 	burn    float64
 	spikeCD float64
+	lastDmg float64
+	boom    bool
 	sees    bool
 	dead    bool
 	speed   float64
@@ -81,7 +86,7 @@ func (g *Game) noise(x, y, r float64, src *Player) {
 		r *= 0.8
 	}
 	for _, z := range g.zombies {
-		if z.dead || z.State == ZS_WINDUP || (z.State == ZS_CHASE && z.sees) {
+		if z.dead || z.State == ZS_WINDUP || z.State == ZS_DOWN || z.State == ZS_GETUP || (z.State == ZS_CHASE && z.sees) {
 			continue
 		}
 		dx, dy := z.X-x, z.Y-y
@@ -342,13 +347,18 @@ func (g *Game) hurtZombie(z *Zombie, dmg float64, p *Player, knock, dx, dy float
 	if z.dead {
 		return
 	}
+	if z.State == ZS_DOWN {
+		dmg *= 1.6
+	}
 	z.HP -= dmg
+	z.lastDmg = dmg
 	c := 0
 	if crit {
 		c = 1
 	}
-	g.ev(z.X, z.Y, "hit", r2(z.X), r2(z.Y), int(dmg), c)
-	if knock > 0 {
+	g.ev(z.X, z.Y, "hit", r2(z.X), r2(z.Y), int(dmg), c, r2(math.Atan2(dy, dx)))
+	down := z.State == ZS_DOWN || z.State == ZS_GETUP
+	if knock > 0 && !down {
 		k := knock * 0.55
 		if z.Type == ZT_FAT {
 			k *= 0.4
@@ -364,18 +374,42 @@ func (g *Game) hurtZombie(z *Zombie, dmg float64, p *Player, knock, dx, dy float
 		if st > z.Stun {
 			z.Stun = st
 		}
+		pk := clamp((knock-0.3)*0.45, 0, 0.55)
+		if crit {
+			pk += 0.15
+		}
+		if z.Type == ZT_FAT {
+			pk *= 0.35
+		}
+		if z.HP > 0 && g.rng.Float64() < pk {
+			g.knockDown(z, dx, dy)
+			down = true
+		}
 	}
 	if p != nil {
 		z.Target = p.ID
 		z.Lost = 0
 		z.TX, z.TY = p.X, p.Y
-		if z.State != ZS_CHASE {
+		if z.State != ZS_CHASE && !down {
 			z.State = ZS_CHASE
 		}
 	}
 	if z.HP <= 0 {
 		g.killZombie(z, p)
 	}
+}
+
+// knockDown tumba al zombi unos segundos; en el suelo recibe más daño.
+func (g *Game) knockDown(z *Zombie, dx, dy float64) {
+	z.State = ZS_DOWN
+	z.T = 2.2 + g.rng.Float64()*1.8
+	z.Stun = 0
+	z.Rec = 0
+	f := 0
+	if math.Cos(z.Dir)*dx+math.Sin(z.Dir)*dy > 0 {
+		f = 1
+	}
+	g.ev(z.X, z.Y, "zfall", z.ID, f, r2(z.X), r2(z.Y))
 }
 
 func (g *Game) killZombie(z *Zombie, p *Player) {
@@ -387,7 +421,11 @@ func (g *Game) killZombie(z *Zombie, p *Player) {
 }
 
 func (g *Game) zombieDied(z *Zombie, p *Player) {
-	g.ev(z.X, z.Y, "zdie", r2(z.X), r2(z.Y), z.Type, z.Var, r2(z.Dir))
+	gore := 0
+	if z.lastDmg >= 70 || z.boom {
+		gore = 1
+	}
+	g.ev(z.X, z.Y, "zdie", r2(z.X), r2(z.Y), z.Type, z.Var, r2(z.Dir), gore)
 	g.Kills++
 	if p != nil {
 		p.Kills++
@@ -453,6 +491,9 @@ func (g *Game) zombieSense(z *Zombie, act []*Player) {
 		z.TX, z.TY = best.X, best.Y
 		z.Lost = 0
 		z.sees = true
+		if z.State == ZS_DOWN || z.State == ZS_GETUP {
+			return
+		}
 		if z.State != ZS_WINDUP && z.State != ZS_CHASE {
 			z.State = ZS_CHASE
 			if g.rng.Float64() < 0.5 {
@@ -533,7 +574,7 @@ func (g *Game) updateZombies(dt float64) {
 			z.spikeCD = 1.5
 			z.SlowT = 2.5
 			z.HP -= 24
-			g.ev(z.X, z.Y, "hit", r2(z.X), r2(z.Y), 24, 0)
+			g.ev(z.X, z.Y, "hit", r2(z.X), r2(z.Y), 24, 0, 0)
 			te := g.te(ti)
 			te.Uses--
 			if te.Uses <= 0 {
@@ -687,6 +728,22 @@ func (g *Game) zombieThink(z *Zombie, dt float64) {
 			}
 		}
 		g.zstep(z, p.X, p.Y, sp, dt, true)
+	case ZS_DOWN:
+		z.T -= dt
+		if z.T <= 0 {
+			z.State = ZS_GETUP
+			z.T = 0.8
+		}
+	case ZS_GETUP:
+		z.T -= dt
+		if z.T <= 0 {
+			if p := g.playerByID(z.Target); p != nil && p.Alive && p.conn != nil {
+				z.State = ZS_CHASE
+			} else {
+				z.State = ZS_IDLE
+				z.T = 1
+			}
+		}
 	case ZS_WINDUP:
 		z.T -= dt
 		if z.T <= 0 {
