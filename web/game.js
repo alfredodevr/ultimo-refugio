@@ -48,7 +48,8 @@ function onMsg(m) {
       for (const [i, o] of m.c) { S.obj[i] = o; if (S.explored[i]) S.mapDirty.push(i); }
       S.visDirty = true; break;
     case 'cont':
-      if (m.close) { S.cont = null; } else { S.cont = m; if (!UI.open.inv) UI.toggle('inv', true); }
+      if (m.close) { if (S.cont) UI.closeCont(false); }
+      else { S.cont = m; if (!UI.open.inv) { UI.toggle('inv', true); UI.invAuto = true; } }
       UI.invDirty = true; break;
     case 'msg': UI.addLog(m.k || '', UI.esc(m.s)); break;
     case 'chat': UI.addLog('chat', `<b>${UI.esc(m.n)}:</b> ${UI.esc(m.s)}`); AU.play('ui', 0.6); break;
@@ -518,6 +519,7 @@ function saveExplored() {
 // ------------------------------------------------------------------ bucle
 let lastT = performance.now(), sendT = 0, lastSent = { x: 0, y: 0, a: 0, m: -1, t: 0 }, visT = 0, stepT = 0, ambT = 0, saveT = 0;
 let lastFocusTile = -1, bleedT = 0;
+const CONT_REACH = 2.4;   // distancia máxima a un contenedor abierto
 
 function update(dt, now) {
   const me = S.me;
@@ -636,6 +638,12 @@ function update(dt, now) {
   S.texts = S.texts.filter((t) => t.t < t.life);
   for (const c of S.corpses) c.t += dt;
   if (S.corpses.length && S.corpses[0].t > S.corpses[0].life) S.corpses.shift();
+
+  // al alejarse del contenedor abierto, se cierra solo
+  if (S.cont) {
+    const ci = S.cont.i, ccx = (ci % S.W) + 0.5, ccy = Math.floor(ci / S.W) + 0.5;
+    if (!alive || me.sl || Math.hypot(S.px - ccx, S.py - ccy) > CONT_REACH) UI.closeCont(true);
+  }
 
   // objetivo de interacción / construcción
   const [gx, gy] = screenToWorld(M.x, M.y);

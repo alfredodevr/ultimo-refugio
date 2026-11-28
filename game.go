@@ -756,7 +756,7 @@ func (g *Game) everySecond(scale float64) {
 		// alejarse del contenedor lo cierra
 		if p.openCont >= 0 {
 			cx, cy := float64(p.openCont%g.w.W)+0.5, float64(p.openCont/g.w.W)+0.5
-			if math.Hypot(p.X-cx, p.Y-cy) > 3 {
+			if math.Hypot(p.X-cx, p.Y-cy) > 2.8 {
 				p.openCont = -1
 				p.conn.sendJSON(map[string]interface{}{"t": "cont", "close": true})
 			}

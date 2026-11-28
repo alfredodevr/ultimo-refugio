@@ -191,12 +191,23 @@ const UI = {
     $(elId).hidden = !want;
     if (name === 'inv') {
       if (!want && S.cont) { send({ t: 'close' }); S.cont = null; }
+      if (force === undefined || !want) UI.invAuto = false;   // el jugador lo abrió o cerró a mano
       UI.invDirty = true;
     }
     if (name === 'craft' && want) { UI.craftDirty = true; }
     if (name === 'map' && want) UI.centerBigMap();
     UI.tip(null); UI.hideCtx();
     AU.play('ui', 0.5);
+  },
+  // cierra el contenedor abierto; si el inventario se abrió solo con él, también lo cierra
+  closeCont(notify) {
+    if (notify) send({ t: 'close' });
+    S.cont = null;
+    $('cont').hidden = true;
+    UI.invDirty = true;
+    if (UI.invAuto && UI.open.inv) UI.toggle('inv', false);
+    UI.invAuto = false;
+    UI.tip(null); UI.hideCtx();
   },
   escape() {
     if (!$('ctx').hidden) return UI.hideCtx();
