@@ -2,14 +2,14 @@
 'use strict';
 
 const S = {
-  cv: null, g: null, dpr: 1, zoom: 1.6, joined: false, cam: { x: 0, y: 0 },
+  cv: null, g: null, dpr: 1, zoom: 2.0, joined: false, cam: { x: 0, y: 0 },
   W: 0, H: 0, ground: null, obj: null, bld: null, explored: null, mapDirty: [],
   objs: [], objId: {}, grounds: [], items: {}, itemList: [], recipes: [], blds: [], skillXP: [], skillNames: {},
   time: 0, world: { rain: false, ts: 1, pw: true, wa: true, heli: null },
   players: new Map(), zombies: new Map(), fires: [], effects: [], corpses: [], texts: [],
   me: { hp: 100, al: true, st: 100, spd: 1, sk: {} }, hurtFlash: 0, shake: 0, myId: 0, myName: '',
   build: null, target: null, inv: [], eq: { w: null, a: null, b: null }, cont: null, seed: 0, dev: false,
-  px: 0, py: 0, pa: 0, mv: 0, sneak: false, walk: 0, swing: 0, atkCD: 0, info: null, ws: null, leaving: false, over: false,
+  px: 0, py: 0, pa: 0, face: 0, moveAng: 0, mv: 0, sneak: false, walk: 0, swing: 0, atkCD: 0, info: null, ws: null, leaving: false, over: false, punchAlt: false,
 };
 const K = {};
 const M = { x: innerWidth / 2, y: innerHeight / 2, down: false, clicked: false, overUI: false };
@@ -79,33 +79,51 @@ function onInit(m) {
   prepareGraphics(() => UI.onJoined());
 }
 
-// genera por adelantado suelos, objetos cercanos y el personaje propio
+// genera por adelantado (en paralelo) el escenario cercano y el personaje propio
+const PLAYER_ANIMS = ['idle', 'walk', 'run'];
+function prewarmLook(L, wid, prio) {
+  const anims = PLAYER_ANIMS.concat(['sneak', 'hurt', 'shove', CH.attackAnim(wid, ''), wid ? null : 'punchL']);
+  const aim = CH.aimAnim(wid); if (aim) anims.push(aim, CH.reloadAnim(wid));
+  for (const a of anims) if (a) for (let d = 0; d < 16; d++) for (let f = 0; f < CH.frames(a); f++) CH.request(L, a, f, d, a === 'idle' || a === 'walk' ? prio : prio + 1);
+}
 function prepareGraphics(done) {
-  const jobs = [];
-  const used = new Set();
-  const cx = Math.floor(S.px), cy = Math.floor(S.py), R = 26;
-  for (let y = Math.max(0, cy - R); y < Math.min(S.H, cy + R); y++) for (let x = Math.max(0, cx - R); x < Math.min(S.W, cx + R); x++) {
-    const i = y * S.W + x, gk = S.grounds[S.ground[i]];
-    const k = gk + (x & 3) + '_' + (y & 3);
-    if (!used.has(k)) { used.add(k); jobs.push(() => ART.ground(gk, x & 3, y & 3, 0)); if (gk === 'water') jobs.push(() => { ART.ground(gk, x & 3, y & 3, 1); ART.ground(gk, x & 3, y & 3, 2); }); }
-    const o = S.obj[i];
-    if (o) jobs.push(() => { const op = objOpts(x, y, o); ART.obj(S.objs[o].k, op); if (!S.bld[i]) ART.objShadow(S.objs[o].k, op); });
-    const b = S.bld[i];
-    if (b) jobs.push(() => roofSprite(x, y, b));
-  }
-  const L = CH.lookPlayer(UI.look || 0, null, null, null);
-  for (let d = 0; d < 16; d++) for (const [a, n] of [['idle', 4], ['walk', 8]]) for (let f = 0; f < n; f++) jobs.push(() => CH.get(L, a, f / n, d * Math.PI / 8, true));
   $('loading').hidden = false; $('menu').hidden = true;
+  SPR.init();
+  const cx = Math.floor(S.px), cy = Math.floor(S.py);
+  const fill = (f) => { $('load-fill').style.width = Math.round(f * 100) + '%'; };
+  if (SPR.ok) {
+    prefetchArea(cx, cy, 20, 1);
+    const L = CH.lookPlayer(UI.look || 0, null, null, null);
+    for (const a of PLAYER_ANIMS) for (let d = 0; d < 16; d++) for (let f = 0; f < CH.frames(a); f++) CH.request(L, a, f, d, 1);
+    const total = Math.max(1, SPR.queued()), t0 = performance.now();
+    let lastDone = SPR.done, lastT = t0;
+    const step = () => {
+      const left = SPR.queued(), now = performance.now();
+      fill(1 - left / total);
+      if (SPR.done !== lastDone) { lastDone = SPR.done; lastT = now; }
+      // sin respuesta de los hilos: se sigue dibujando en el hilo principal
+      if (now - lastT > 9000 && SPR.done === 0) { console.warn('workers sin respuesta'); SPR.disable(); }
+      if (left === 0 || !SPR.ok || now - t0 > 45000) { $('loading').hidden = true; prefetchArea(cx, cy, 30, 3); done(); }
+      else setTimeout(step, 80);
+    };
+    step();
+    return;
+  }
+  // sin hilos de trabajo: por tandas en el hilo principal
+  const rows = [];
+  for (let y = Math.max(0, cy - 16); y < Math.min(S.H, cy + 16); y++) rows.push(y);
   let i = 0;
   const step = () => {
+    ART.setBudget(1e9);
     const t0 = performance.now();
-    while (i < jobs.length && performance.now() - t0 < 40) { try { jobs[i](); } catch (e) { console.error(e); } i++; }
-    $('load-fill').style.width = Math.round(i / jobs.length * 100) + '%';
-    if (i < jobs.length) setTimeout(step, 0);
-    else { $('loading').hidden = true; done(); }
+    while (i < rows.length && performance.now() - t0 < 60) { const y = rows[i++]; for (let x = Math.max(0, cx - 16); x < Math.min(S.W, cx + 16); x++) { prefetchAreaRow(x, y); } }
+    fill(i / rows.length);
+    if (i < rows.length) setTimeout(step, 0);
+    else { ART.setBudget(0); $('loading').hidden = true; done(); }
   };
   step();
 }
+function prefetchAreaRow(x, y) { prefetchArea(x, y, 0, 1); }
 
 function newPlayer(id) { return { id, name: '?', look: 0, alive: true, on: true, rx: undefined, ry: undefined, ra: 0, walk: 0, m: 0, swing: 0, hurt: 0, hp: 100 }; }
 
@@ -178,23 +196,12 @@ function playAt(name, x, y, base = 1) {
   AU.play(name, v * base, pan);
 }
 function addText(x, y, s, col, crit) { S.texts.push({ x, y, s, col, crit, t: 0, life: crit ? 1.1 : 0.8 }); if (S.texts.length > 40) S.texts.shift(); }
-// animación de ataque según el arma
-const ATK_DUR = { swing1: 0.42, swing2: 0.55, stab: 0.34, shove: 0.36, stomp: 0.45, throw: 0.5, shoot: 0.2, chainsaw: 0.3 };
-function attackAnim(wid, kind) {
-  if (kind === 'shove') return 'shove';
-  if (kind === 'stomp') return 'stomp';
-  const w = wid && CH.WEAP[wid];
-  if (!w) return 'stab';
-  switch (w.g) {
-    case 2: return 'swing2';
-    case 1: return 'swing1';
-    case 's': case 's2': return 'stab';
-    case 'c': return 'chainsaw';
-    case 't': return 'throw';
-    default: return 'shoot';
-  }
-}
-function startAct(p, anim, dur) { if (!p) return; dur = dur || ATK_DUR[anim] || 0.4; p.act = { a: anim, t: dur, d: dur }; }
+// duración de cada animación de ataque (cada tipo de arma tiene la suya)
+const ATK_DUR = {
+  punchR: 0.32, punchL: 0.32, knife: 0.3, slash1: 0.4, bash1: 0.42, batswing: 0.55, chop2: 0.62, smash: 0.78, katana: 0.42, thrust: 0.4, saw: 0.3,
+  throw: 0.5, shove: 0.36, stomp: 0.45, shootP: 0.22, shootRev: 0.32, shootSaw: 0.34, shootPump: 0.75, shootBolt: 1.0, shootR: 0.14, shootSMG: 0.1, shootX: 0.4,
+};
+function startAct(p, anim, dur) { if (!p || !anim) return; dur = dur || ATK_DUR[anim] || 0.4; p.act = { a: anim, t: dur, d: dur }; }
 function nearestZombie(x, y, maxD) {
   let best = null, bd = maxD;
   for (const z of S.zombies.values()) { const d = Math.hypot(z.rx - x, z.ry - y); if (d < bd) { bd = d; best = z; } }
@@ -230,7 +237,7 @@ function onEvent(e) {
     case 'swing': {
       const [, pid, ang, hit, kind] = e;
       const p = S.players.get(pid);
-      if (pid !== S.myId && p) { p.ra = ang; startAct(p, attackAnim(p.w, kind)); playAt('swing', p.rx, p.ry, 0.8); }
+      if (pid !== S.myId && p) { p.ra = ang; startAct(p, CH.attackAnim(p.w, kind, Math.random() < 0.5)); playAt('swing', p.rx, p.ry, 0.8); }
       break;
     }
     case 'shot': {
@@ -244,7 +251,7 @@ function onEvent(e) {
       }
       S.effects.push({ k: 'flash', x, y, a: ang, t: 0, life: 0.07 });
       if (snd !== 'crossbow') FX.casing(x, y, ang);
-      if (pid !== S.myId) { playAt(snd, x, y); if (p) { startAct(p, 'shoot'); p.aimT = 1.5; p.ra = ang; } }
+      if (pid !== S.myId) { playAt(snd, x, y); if (p) { startAct(p, CH.attackAnim(p.w, '')); p.aimT = 1.5; p.ra = ang; } }
       break;
     }
     case 'throw': {
@@ -266,7 +273,7 @@ function onEvent(e) {
       const [, pid, x, y, dmg] = e;
       FX.bloodBurst(x, y, undefined, 10, 1);
       FX.splat(x, y, 0.15 + Math.random() * 0.1, 0, 0.85);
-      const p = S.players.get(pid); if (p) p.hurt = 0.18;
+      const p = S.players.get(pid); if (p) p.hurt = 0.22;
       if (pid === S.myId) { S.hurtFlash = 0.55; S.shake = 0.25; AU.play('hurt', 0.9); FX.hurtScreen(dmg || 8); }
       else playAt('hurt', x, y, 0.7);
       break;
@@ -278,7 +285,8 @@ function onEvent(e) {
     }
     case 'zatk': { const z = S.zombies.get(e[1]); if (z) { z.atk = 0.5; if (Math.random() < 0.4) playAt('groan', z.rx, z.ry, 0.8); } break; }
     case 'flare': S.effects.push({ k: 'flare', x: e[1], y: e[2], t: 0, life: e[3] || 30 }); break;
-    case 'zfall': { const z = S.zombies.get(e[1]); if (z) { z.fallF = !!e[2]; FX.puff(z.rx, z.ry, '120,110,95'); } playAt('thump', e[3] || 0, e[4] || 0, 0.8); break; }
+    case 'zfall': { const z = S.zombies.get(e[1]); if (z) { z.fallF = !!e[2]; z.upD = e[5] ? 2.0 : 1.4; FX.puff(z.rx, z.ry, '120,110,95'); } playAt('thump', e[3] || 0, e[4] || 0, 0.8); break; }
+    case 'rl': { const p = S.players.get(e[1]); if (p) startAct(p, CH.reloadAnim(p.w), e[2] || 1.5); break; }
   }
 }
 
@@ -422,8 +430,8 @@ function setupCanvasInput() {
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
-    S.zoom = Math.max(1.0, Math.min(2.8, S.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
-    try { localStorage.setItem('ur_zoom', S.zoom); } catch (_) { }
+    S.zoom = Math.max(1.0, Math.min(3.0, S.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+    try { localStorage.setItem('ur_zoom2', S.zoom); } catch (_) { }
   }, { passive: false });
 }
 
@@ -453,6 +461,7 @@ function quickHeal() {
 
 function doAttack() {
   if (!S.me.al || S.me.sl || S.atkCD > 0) return;
+  S.face = S.pa;
   const d = weaponDef();
   let cd = d ? (d.cd || 0.5) : 0.5;
   if (S.me.fa > 85 && (!d || d.c === 'weapon')) cd *= 1.25;
@@ -463,7 +472,7 @@ function doAttack() {
     if (!S.eq.w.l) { AU.play('click', 0.6); S.atkCD = 0.32; send({ t: 'atk', a: r2(S.pa), d: r2(dist) }); return; }
     AU.play(GUN_SND[d.id] || 'rifle', 1);
     S.shake = Math.max(S.shake, d.id === 'escopeta' || d.id === 'escopeta_recortada' ? 0.2 : 0.1);
-    if (mine) { startAct(mine, 'shoot'); mine.aimT = 1.5; }
+    if (mine) { const an = CH.attackAnim(d.id, ''); startAct(mine, an, Math.min(ATK_DUR[an] || 0.3, Math.max(0.1, cd))); mine.aimT = 1.5; }
   } else if (d && d.c === 'throw') {
     cd = 0.8;
     startAct(mine, 'throw');
@@ -471,8 +480,9 @@ function doAttack() {
     if (S.me.st < 3 && !d) cd = 0.6;
     let kind = '';
     if (!d) { const z = nearestZombie(S.px + Math.cos(S.pa) * 0.6, S.py + Math.sin(S.pa) * 0.6, 0.9); if (z && z.st === 6) kind = 'stomp'; }
-    const an = attackAnim(d ? d.id : '', kind);
-    startAct(mine, an, Math.min(ATK_DUR[an], Math.max(0.3, cd)));
+    if (!d) S.punchAlt = !S.punchAlt;
+    const an = CH.attackAnim(d ? d.id : '', kind, S.punchAlt);
+    startAct(mine, an, Math.min(ATK_DUR[an] || 0.45, Math.max(0.28, cd)));
     AU.play(d && d.id === 'motosierra' ? 'chainsaw' : 'swing', 0.75);
   }
   S.atkCD = cd + 0.03;
@@ -482,6 +492,7 @@ function doAttack() {
 const GUN_SND = { pistola: 'pistol', revolver: 'pistol', subfusil: 'pistol', escopeta: 'shotgun', escopeta_recortada: 'shotgun', rifle_caza: 'rifle', fusil: 'rifle', ballesta: 'crossbow' };
 function doShove() {
   if (!S.me.al || S.me.sl || S.atkCD > 0) return;
+  S.face = S.pa;
   S.atkCD = 0.6;
   startAct(S.players.get(S.myId), 'shove');
   AU.play('swing', 0.6);
@@ -543,24 +554,38 @@ function update(dt, now) {
     if (l > 0) {
       mx /= l; my /= l; moving = true;
       const run = K.Shift && (me.st || 0) > 3;
-      let sp = run ? 4.5 : (S.sneak ? 1.35 : 2.6);
+      let sp = run ? 4.5 : (S.sneak ? 1.2 : 2.0);
       sp *= me.spd || 1;
-      const ti = Math.floor(S.py) * S.W + Math.floor(S.px);
-      if (S.objs[S.obj[ti]] && S.objs[S.obj[ti]].sl) sp *= 0.5;
+      const ti = Math.floor(S.py) * S.W + Math.floor(S.px), to = S.obj[ti];
+      if (to === S.objId.window_broken) sp *= 0.4;           // trepando por la ventana
+      else if (S.objs[to] && S.objs[to].sl) sp *= 0.5;
       const step = Math.min(sp * dt, 0.2);
+      const ox = S.px, oy = S.py;
       const nx = S.px + mx * step; if (!blockedAt(nx, S.py)) S.px = nx;
       const ny = S.py + my * step; if (!blockedAt(S.px, ny)) S.py = ny;
       S.mv = run ? 2 : (S.sneak ? 3 : 1);
-      S.walk += step * (run ? 5.5 : 6.5);
+      // las piernas avanzan exactamente lo que avanza el cuerpo (sin resbalar ni temblar)
+      const moved = Math.hypot(S.px - ox, S.py - oy);
+      S.walk += moved;
+      S.moveSpd = moved / dt;
+      if (moved > 1e-4) S.moveAng = Math.atan2(S.py - oy, S.px - ox);
       stepT -= dt;
       if (stepT <= 0) { stepT = run ? 0.3 : (S.sneak ? 0.6 : 0.42); AU.play('step', S.sneak ? 0.2 : (run ? 0.6 : 0.4)); }
     }
   }
-  if (!moving) S.mv = S.sneak ? 3 : 0;
+  if (!moving) { S.mv = S.sneak ? 3 : 0; S.moveSpd = 0; }
 
   // apuntar
   const [aimX, aimY] = screenToWorld(M.x, M.y + 20 * S.zoom);
   if (alive && !me.sl) S.pa = Math.atan2(aimY - S.py, aimX - S.px);
+  // orientación visible: hacia donde camina; hacia el ratón al atacar, apuntar o estar quieto
+  {
+    const mp = S.players.get(S.myId);
+    const busy = (M.down && !M.overUI) || M.space || !!(mp && ((mp.act && mp.act.t > 0) || mp.aimT > 0));
+    const want = moving && !busy && (S.moveSpd || 0) > 0.2 ? S.moveAng : S.pa;
+    const da = ((want - S.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    S.face += da * Math.min(1, dt * (busy ? 30 : moving ? 12 : 6));
+  }
 
   // ataque
   if (alive && !me.sl && !blocked && !S.build) {
@@ -576,10 +601,10 @@ function update(dt, now) {
   sendT += dt;
   if (sendT >= 0.05 && alive) {
     sendT = 0;
-    const ch = Math.abs(S.px - lastSent.x) > 0.005 || Math.abs(S.py - lastSent.y) > 0.005 || Math.abs(S.pa - lastSent.a) > 0.05 || S.mv !== lastSent.m;
+    const ch = Math.abs(S.px - lastSent.x) > 0.005 || Math.abs(S.py - lastSent.y) > 0.005 || Math.abs(S.face - lastSent.a) > 0.05 || S.mv !== lastSent.m;
     if (ch || now - lastSent.t > 400) {
-      send({ t: 'p', x: r2(S.px), y: r2(S.py), a: r2(S.pa), m: S.mv });
-      lastSent = { x: S.px, y: S.py, a: S.pa, m: S.mv, t: now };
+      send({ t: 'p', x: r2(S.px), y: r2(S.py), a: r2(S.face), m: S.mv });
+      lastSent = { x: S.px, y: S.py, a: S.face, m: S.mv, t: now };
     }
   }
 
@@ -599,13 +624,13 @@ function update(dt, now) {
   // jugadores
   const mine = S.players.get(S.myId);
   if (mine) {
-    mine.spd = moving ? 1 : 0;
-    mine.rx = S.px; mine.ry = S.py; mine.ra = S.pa; mine.m = S.mv; mine.walk = S.walk; mine.swing = S.swing;
+    mine.spd = S.moveSpd || 0;
+    mine.rx = S.px; mine.ry = S.py; mine.ra = S.face; mine.m = S.mv; mine.walk = S.walk; mine.swing = S.swing;
     mine.sleeping = !!me.sl; mine.alive = alive;
     if (mine.hurt > 0) mine.hurt -= dt;
     if (mine.act) mine.act.t -= dt;
     if (mine.aimT > 0) mine.aimT -= dt;
-    if (mine.w !== (S.eq.w ? S.eq.w.id : undefined)) mine.w = S.eq.w ? S.eq.w.id : undefined;
+    if (mine.w !== (S.eq.w ? S.eq.w.id : undefined)) { mine.w = S.eq.w ? S.eq.w.id : undefined; prewarmLook(playerLook(mine), mine.w, 2); }
   }
   for (const p of S.players.values()) {
     if (p.id === S.myId || p.gx === undefined) continue;
@@ -708,7 +733,7 @@ addEventListener('beforeunload', (e) => { saveExplored(); });
 window.addEventListener('load', () => {
   S.cv = document.getElementById('cv');
   S.g = S.cv.getContext('2d', { alpha: false });
-  try { const z = parseFloat(localStorage.getItem('ur_zoom')); if (z >= 1 && z <= 2.8) S.zoom = z; } catch (e) { }
+  try { const z = parseFloat(localStorage.getItem('ur_zoom2')); if (z >= 1 && z <= 3) S.zoom = z; } catch (e) { }
   setupCanvasInput();
   UI.initMenu();
   requestAnimationFrame(frame);

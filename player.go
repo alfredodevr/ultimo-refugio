@@ -1063,7 +1063,9 @@ func (g *Game) reload(p *Player) {
 		return
 	}
 	lvl := float64(skillLevel(p.Skills["punteria"]))
-	g.startAction(p, "reload", 1.9-0.15*lvl, -1, false)
+	dur := 1.9 - 0.15*lvl
+	g.startAction(p, "reload", dur, -1, false)
+	g.ev(p.X, p.Y, "rl", p.ID, r2(dur))
 }
 
 func (g *Game) isRotten(it *Item) bool { return it.X > 0 && g.Time > it.X }
@@ -1994,6 +1996,15 @@ func (g *Game) cheat(p *Player, s string) {
 			x, y := p.X+math.Cos(a)*d, p.Y+math.Sin(a)*d
 			if !g.w.solid(int(x), int(y)) {
 				g.addZombie(x, y, int(num(2, 0)))
+			}
+		}
+	case "/spawnat":
+		// /spawnat x y [n] [tipo]: zombis en un punto, ya persiguiendo al jugador
+		for k := 0; k < int(num(3, 1)); k++ {
+			x, y := num(1, p.X)+(g.rng.Float64()-0.5)*0.6, num(2, p.Y)+(g.rng.Float64()-0.5)*0.6
+			if !g.w.solid(int(x), int(y)) {
+				z := g.addZombie(x, y, int(num(4, 0)))
+				z.State, z.Target = ZS_CHASE, p.ID
 			}
 		}
 	case "/god":

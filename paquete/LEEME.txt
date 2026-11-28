@@ -129,6 +129,10 @@ Si cambiáis de puerto: UltimoRefugio.exe -port 28000
    barren grupos enteros; las bengalas iluminan y atraen zombis.
  - Las puertas cerradas con llave se fuerzan con una palanca, o a
    golpes (hacha, mazo). También podéis entrar rompiendo una ventana.
+ - Por una ventana rota se pasa trepando, despacio. Los zombis también
+   entran por ellas: se arrastran por el alféizar, caen de bruces al
+   otro lado y tardan en levantarse. ¡Es el mejor momento para
+   rematarlos! Una barricada en la ventana evita sustos.
  - Construcción (tecla B): barricadas en puertas y ventanas, muros de
    tablas, cofres, fogatas, colectores de lluvia, huertos y trampas de
    púas. Necesitaréis martillo, clavos y tablas (troncos + sierra).

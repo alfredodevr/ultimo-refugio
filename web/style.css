@@ -17,7 +17,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; user-select: none; -webkit-user-select: none; }
-canvas#cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; }
+canvas#cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; filter: saturate(0.9) contrast(1.04); }
 [hidden] { display: none !important; }
 b { color: var(--accent-2); font-weight: 600; }
 .small { font-size: 12.5px; line-height: 1.45; }

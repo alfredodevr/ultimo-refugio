@@ -15,9 +15,13 @@ function rnd(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>
 // Niveles de luz para objetos (se guardan copias oscurecidas de cada sprite)
 const LIGHT_F = [0.05, 0.1, 0.16, 0.23, 0.31, 0.4, 0.5, 0.61, 0.73, 0.86, 1];
 const NLIGHT = LIGHT_F.length;
+// las copias oscurecidas se reciclan (las más antiguas se descartan) para no llenar la memoria
+const LIT_Q = [];
+const LIT_MAX = 2200;
 function lit(spr, L) {
   if (L >= NLIGHT - 1) return spr.c;
   if (L < 0) L = 0;
+  if (!spr.l) spr.l = [];
   let c = spr.l[L];
   if (!c) {
     c = document.createElement('canvas'); c.width = spr.c.width; c.height = spr.c.height;
@@ -27,6 +31,8 @@ function lit(spr, L) {
     g.fillStyle = `rgba(6,9,26,${1 - LIGHT_F[L]})`;
     g.fillRect(0, 0, c.width, c.height);
     spr.l[L] = c;
+    LIT_Q.push(spr, L);
+    if (LIT_Q.length > LIT_MAX * 2) { const s2 = LIT_Q.shift(), l2 = LIT_Q.shift(); if (s2.l[l2] && (s2 !== spr || l2 !== L)) s2.l[l2] = null; }
   }
   return c;
 }

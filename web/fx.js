@@ -65,7 +65,7 @@ const FX = (() => {
     for (let i = 0; i < n; i++) {
       const a = (ang ?? Math.random() * 6.28) + (Math.random() - 0.5) * (ang === undefined ? 6.28 : 1.3);
       const sp = (0.8 + Math.random() * 2.6) * power;
-      S.effects.push({ k: 'blood', x, y, z: 18 + Math.random() * 18, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 30 + Math.random() * 110, t: 0, life: 1.4, sz: 1.5 + Math.random() * 2.2 });
+      S.effects.push({ k: 'blood', x, y, z: 18 + Math.random() * 18, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 30 + Math.random() * 110, t: 0, life: 1.4, sz: Math.random() < 0.15 ? 1.6 + Math.random() * 0.9 : 0.6 + Math.random() * 0.9, dk: Math.random() < 0.4 });
     }
   }
   function gibs(x, y, n = 6) {
@@ -141,9 +141,13 @@ const FX = (() => {
           break;
         }
         case 'blood': {
-          g.fillStyle = e.z > 0 ? '#9a0d0d' : '#5a0606';
-          const s = e.sz;
-          g.beginPath(); g.ellipse(sx, sy - e.z, s, s * (e.z > 0 ? 1.3 : 0.6), 0, 0, 7); g.fill();
+          // gota en vuelo: trazo corto en la dirección del movimiento (como una foto con algo de movimiento)
+          const s = e.sz, col = e.dk ? '#5c0606' : '#7e0909';
+          if (e.z > 0) {
+            const dsx = (e.vx - e.vy) * 32 * 0.022, dsy = ((e.vx + e.vy) * 16 - e.vz) * 0.022;
+            g.strokeStyle = col; g.lineWidth = s * 1.6; g.lineCap = 'round';
+            g.beginPath(); g.moveTo(sx, sy - e.z); g.lineTo(sx - dsx, sy - e.z - dsy); g.stroke();
+          } else { g.fillStyle = '#4a0505'; g.beginPath(); g.ellipse(sx, sy, s, s * 0.55, 0, 0, 7); g.fill(); }
           break;
         }
         case 'gib': {

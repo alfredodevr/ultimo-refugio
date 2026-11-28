@@ -1253,8 +1253,10 @@ func (g *Game) sendSnapshots() {
 		for _, z := range g.zombies {
 			if math.Abs(z.X-fx) < 27 && math.Abs(z.Y-fy) < 27 {
 				st := z.State
-				if z.Stun > 0 && st != ZS_DOWN && st != ZS_GETUP {
-					st = 5
+				if z.win != 0 && st != ZS_DOWN && st != ZS_GETUP {
+					st = ZS_CLIMBVIS
+				} else if z.Stun > 0 && st != ZS_DOWN && st != ZS_GETUP {
+					st = ZS_STUNVIS
 				}
 				zl = append(zl, []interface{}{z.ID, r2(z.X), r2(z.Y), r2(z.Dir), st, z.Type, z.Var})
 			}

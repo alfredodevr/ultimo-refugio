@@ -10,9 +10,10 @@ const (
 	ZS_INVEST
 	ZS_CHASE
 	ZS_WINDUP
-	ZS_STUNVIS // sólo para el cliente (aturdido)
-	ZS_DOWN    // derribado en el suelo
-	ZS_GETUP   // levantándose
+	ZS_STUNVIS  // sólo para el cliente (aturdido)
+	ZS_DOWN     // derribado en el suelo
+	ZS_GETUP    // levantándose
+	ZS_CLIMBVIS // sólo para el cliente (arrastrándose por una ventana)
 )
 
 type Zombie struct {
@@ -43,18 +44,87 @@ type Zombie struct {
 	sees    bool
 	dead    bool
 	speed   float64
+	win     int     // casilla de ventana rota que está cruzando (+1), 0 = ninguna
+	winFX   float64 // posición desde la que entró en la ventana
+	winFY   float64
+	lastX   float64
+	lastY   float64
+	upT     float64 // duración de la próxima vez que se levante
 }
 
 func (g *Game) addZombie(x, y float64, t int) *Zombie {
 	if t < 0 || t >= len(zdefs) {
 		t = ZT_NORMAL
 	}
-	z := &Zombie{ID: g.nextZID, X: x, Y: y, Type: t, HP: zdefs[t].HP, Var: g.rng.Intn(1000),
+	z := &Zombie{ID: g.nextZID, X: x, Y: y, Type: t, HP: zdefs[t].HP, Var: g.rng.Intn(1000) + 1000*g.streetOutfit(),
 		Dir: g.rng.Float64() * math.Pi * 2, T: g.rng.Float64() * 5, Sense: g.rng.Float64() * 0.5}
+	z.lastX, z.lastY = x, y
 	z.speed = zdefs[t].Speed * (0.85 + g.rng.Float64()*0.3)
 	g.nextZID++
 	g.zombies = append(g.zombies, z)
 	return z
+}
+
+// ropa de los zombis (el cliente la dibuja según Var/1000):
+// 0 civil, 1 hospital, 2 policía, 3 militar, 4 bombero, 5 obrero, 6 dependiente,
+// 7 cocina/camarero, 8 estudiante, 9 granjero, 10 cazador
+func (g *Game) streetOutfit() int {
+	p := g.rng.Float64()
+	switch {
+	case p < 0.66:
+		return 0
+	case p < 0.76:
+		return 8
+	case p < 0.82:
+		return 5
+	case p < 0.87:
+		return 6
+	case p < 0.91:
+		return 9
+	case p < 0.94:
+		return 7
+	case p < 0.96:
+		return 1
+	case p < 0.98:
+		return 10
+	}
+	return 4
+}
+
+// outfitFor: ropa típica de quien estaba en un edificio de ese tipo
+func (g *Game) outfitFor(btype string) int {
+	r := g.rng.Float64()
+	pick := func(a, b int, pa float64) int {
+		if r < pa {
+			return a
+		}
+		return b
+	}
+	switch btype {
+	case "hospital", "enfermeria":
+		return pick(1, g.streetOutfit(), 0.8)
+	case "farmacia":
+		return pick(1, 6, 0.45)
+	case "comisaria":
+		return pick(2, 0, 0.75)
+	case "bomberos":
+		return pick(4, 0, 0.8)
+	case "cuartel", "armeria", "hangar":
+		return pick(3, 5, 0.8)
+	case "super", "gasolinera":
+		return pick(6, g.streetOutfit(), 0.45)
+	case "ferreteria", "almacen", "taller":
+		return pick(5, 6, 0.6)
+	case "restaurante", "bar":
+		return pick(7, g.streetOutfit(), 0.5)
+	case "escuela":
+		return pick(8, 0, 0.75)
+	case "granja", "granero":
+		return pick(9, 0, 0.7)
+	case "caza", "cabana", "pesca":
+		return pick(10, 9, 0.6)
+	}
+	return g.streetOutfit()
 }
 
 func (g *Game) playerByID(id int) *Player {
@@ -294,7 +364,9 @@ func (g *Game) zstep(z *Zombie, tx, ty, speed, dt float64, bash bool) {
 	dy /= d
 	z.Dir = math.Atan2(dy, dx)
 	sp := speed
-	if objDefs[g.w.obj(int(z.X), int(z.Y))].Slow {
+	if o := g.w.obj(int(z.X), int(z.Y)); o == O_WINDOW_BROKEN {
+		sp *= 0.3 // arrastrándose por encima del alféizar
+	} else if objDefs[o].Slow {
 		sp *= 0.4
 	}
 	if z.SlowT > 0 {
@@ -381,7 +453,7 @@ func (g *Game) hurtZombie(z *Zombie, dmg float64, p *Player, knock, dx, dy float
 		if z.Type == ZT_FAT {
 			pk *= 0.35
 		}
-		if z.HP > 0 && g.rng.Float64() < pk {
+		if z.HP > 0 && z.win == 0 && g.rng.Float64() < pk {
 			g.knockDown(z, dx, dy)
 			down = true
 		}
@@ -402,14 +474,42 @@ func (g *Game) hurtZombie(z *Zombie, dmg float64, p *Player, knock, dx, dy float
 // knockDown tumba al zombi unos segundos; en el suelo recibe más daño.
 func (g *Game) knockDown(z *Zombie, dx, dy float64) {
 	z.State = ZS_DOWN
-	z.T = 2.2 + g.rng.Float64()*1.8
+	z.T = 1.6 + g.rng.Float64()*1.4
+	z.upT = 1.4
 	z.Stun = 0
 	z.Rec = 0
 	f := 0
 	if math.Cos(z.Dir)*dx+math.Sin(z.Dir)*dy > 0 {
 		f = 1
 	}
-	g.ev(z.X, z.Y, "zfall", z.ID, f, r2(z.X), r2(z.Y))
+	g.ev(z.X, z.Y, "zfall", z.ID, f, r2(z.X), r2(z.Y), 0)
+}
+
+// zWindow: al cruzar una ventana rota el zombi se arrastra por encima del alféizar;
+// si sale por el otro lado cae de bruces y tarda en levantarse.
+func (g *Game) zWindow(z *Zombie) {
+	ti := g.w.idx(int(z.X), int(z.Y))
+	if g.w.Obj[ti] == O_WINDOW_BROKEN {
+		if z.win != ti+1 {
+			z.win = ti + 1
+			z.winFX, z.winFY = z.lastX, z.lastY
+		}
+		return
+	}
+	if z.win != 0 {
+		wi := z.win - 1
+		z.win = 0
+		cx, cy := float64(wi%g.w.W)+0.5, float64(wi/g.w.W)+0.5
+		if (z.X-cx)*(z.winFX-cx)+(z.Y-cy)*(z.winFY-cy) < 0 && z.State != ZS_DOWN && z.State != ZS_GETUP {
+			z.State = ZS_DOWN
+			z.T = 0.9 + g.rng.Float64()*0.7
+			z.upT = 2.0
+			z.Stun = 0
+			z.Rec = 0
+			g.ev(z.X, z.Y, "zfall", z.ID, 1, r2(z.X), r2(z.Y), 1)
+		}
+	}
+	z.lastX, z.lastY = z.X, z.Y
 }
 
 func (g *Game) killZombie(z *Zombie, p *Player) {
@@ -568,6 +668,7 @@ func (g *Game) updateZombies(dt float64) {
 		if z.dead {
 			continue
 		}
+		g.zWindow(z)
 		// trampas de púas
 		ti := g.w.idx(int(z.X), int(z.Y))
 		if g.w.Obj[ti] == O_SPIKES && z.spikeCD <= 0 {
@@ -683,7 +784,7 @@ func (g *Game) zombieThink(z *Zombie, dt float64) {
 			return
 		}
 		d := math.Hypot(p.X-z.X, p.Y-z.Y)
-		if d < 0.85 && z.sees {
+		if d < 0.85 && z.sees && z.win == 0 {
 			z.State = ZS_WINDUP
 			z.T = 0.45
 			z.Dir = math.Atan2(p.Y-z.Y, p.X-z.X)
@@ -732,7 +833,11 @@ func (g *Game) zombieThink(z *Zombie, dt float64) {
 		z.T -= dt
 		if z.T <= 0 {
 			z.State = ZS_GETUP
-			z.T = 0.8
+			z.T = z.upT
+			if z.T <= 0 {
+				z.T = 1.4
+			}
+			z.upT = 0
 		}
 	case ZS_GETUP:
 		z.T -= dt

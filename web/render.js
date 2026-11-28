@@ -4,7 +4,8 @@
 const SHIRTS = CH.SHIRTS;
 const SKINS = CH.SKINS;
 const VR = 26, VS = 2 * VR + 1;
-const SC = R3.SC;
+// lados de una casilla: 0 oeste, 1 este, 2 norte, 3 sur
+const NB = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 const HIP_ROOF = new Set(['casa', 'granja', 'cabana', 'pesca', 'granero', 'restaurante', 'bar', 'caza']);
 const HOUSE_LIKE = new Set(['casa', 'granja', 'cabana', 'pesca']);
 // dirección de las sombras del sol en el suelo por unidad de altura
@@ -145,11 +146,27 @@ function lightLevel(x, y) {
 // ------------------------------------------------------------------ utilidades de dibujo
 function drawSp(g, sp, sx, sy, L) {
   const c = L === undefined || L >= NLIGHT - 1 ? sp.c : lit(sp, L);
-  g.drawImage(c, sx - sp.ax / SC, sy - sp.ay / SC, sp.w / SC, sp.h / SC);
+  const k = 1 / sp.S;
+  g.drawImage(c, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k);
+}
+// capa sin iluminación propia (suelo, bordes, detalles: luego los oscurece el mapa de luz)
+function drawRaw(g, sp, sx, sy) { const k = 1 / sp.S; g.drawImage(sp.c, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k); }
+// rombo de color mientras se genera el suelo de verdad
+function fillDiamond(g, sx, sy, col) {
+  g.fillStyle = col; g.beginPath(); g.moveTo(sx, sy - 0.5); g.lineTo(sx + 32.5, sy + 16); g.lineTo(sx, sy + 32.5); g.lineTo(sx - 32.5, sy + 16); g.closePath(); g.fill();
+}
+// prisma sencillo (muro o tejado provisional mientras llega el sprite)
+function drawPrism(g, sx, sy, h, col, L) {
+  const f = L === undefined ? 1 : LIGHT_F[Math.max(0, Math.min(NLIGHT - 1, L))];
+  const H = h * 30;
+  g.fillStyle = sh(col, 0.62 * f); g.beginPath(); g.moveTo(sx + 32, sy + 16); g.lineTo(sx, sy + 32); g.lineTo(sx, sy + 32 - H); g.lineTo(sx + 32, sy + 16 - H); g.closePath(); g.fill();
+  g.fillStyle = sh(col, 0.8 * f); g.beginPath(); g.moveTo(sx - 32, sy + 16); g.lineTo(sx, sy + 32); g.lineTo(sx, sy + 32 - H); g.lineTo(sx - 32, sy + 16 - H); g.closePath(); g.fill();
+  g.fillStyle = sh(col, 0.95 * f); g.beginPath(); g.moveTo(sx, sy - H); g.lineTo(sx + 32, sy + 16 - H); g.lineTo(sx, sy + 32 - H); g.lineTo(sx - 32, sy + 16 - H); g.closePath(); g.fill();
 }
 // sprites dinámicos (personajes): oscurece con un lienzo auxiliar en vez de guardar copias
 function drawDyn(g, sp, sx, sy, L, flash) {
-  if ((L === undefined || L >= NLIGHT - 1) && !flash) { g.drawImage(sp.c, sx - sp.ax / SC, sy - sp.ay / SC, sp.w / SC, sp.h / SC); return; }
+  const k = 1 / sp.S;
+  if ((L === undefined || L >= NLIGHT - 1) && !flash) { g.drawImage(sp.c, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k); return; }
   let sc = RN.scratch;
   if (!sc || sc.width < sp.w || sc.height < sp.h) { sc = RN.scratch = document.createElement('canvas'); sc.width = Math.max(256, sp.w); sc.height = Math.max(256, sp.h); }
   const c = sc.getContext('2d');
@@ -159,7 +176,7 @@ function drawDyn(g, sp, sx, sy, L, flash) {
   if (flash) { c.fillStyle = `rgba(255,255,255,${flash})`; c.fillRect(0, 0, sp.w, sp.h); }
   if (L !== undefined && L < NLIGHT - 1) { c.fillStyle = `rgba(6,9,26,${1 - LIGHT_F[Math.max(0, L)]})`; c.fillRect(0, 0, sp.w, sp.h); }
   c.globalCompositeOperation = 'source-over';
-  g.drawImage(sc, 0, 0, sp.w, sp.h, sx - sp.ax / SC, sy - sp.ay / SC, sp.w / SC, sp.h / SC);
+  g.drawImage(sc, 0, 0, sp.w, sp.h, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k);
 }
 
 // apariencia de jugadores y zombis (cacheadas)
@@ -170,41 +187,56 @@ function playerLook(p) {
   return L;
 }
 function zombieLook(ty, v) {
-  const k = `z${ty}|${v % 24}`;
+  const cat = Math.floor(v / 1000), vv = (v % 1000) % 16;
+  const k = `z${ty}|${cat}|${vv}`;
   let L = RN.looks.get(k);
-  if (!L) { L = CH.lookZombie(ty, v); RN.looks.set(k, L); }
+  if (!L) { L = CH.lookZombie(ty, cat * 1000 + vv); RN.looks.set(k, L); }
   return L;
 }
-// animación del jugador
+// paso por una ventana rota: avance (0..1) en el sentido de la marcha y orientación
+function windowCross(x, y, m) {
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= S.W || ty >= S.H || S.obj[ty * S.W + tx] !== S.objId.window_broken) { m.cpx = x; m.cpy = y; return null; }
+  const alongX = isWallish(tx - 1, ty) || isWallish(tx + 1, ty);   // el muro va a lo largo de x: se cruza en y
+  const cur = alongX ? y : x, prev = alongX ? m.cpy : m.cpx;
+  if (prev !== undefined && Math.abs(cur - prev) > 0.001) m.cdir = cur > prev ? 1 : -1;
+  if (!m.cdir) m.cdir = 1;
+  m.cpx = x; m.cpy = y;
+  const f = alongX ? y - ty : x - tx;
+  const t = Math.min(0.999, Math.max(0, m.cdir > 0 ? f : 1 - f));
+  const a = alongX ? (m.cdir > 0 ? Math.PI / 2 : -Math.PI / 2) : (m.cdir > 0 ? 0 : Math.PI);
+  return [t, a];
+}
+// animación del jugador: [nombre, avance 0..1, orientación forzada?]
 function playerAnim(p, now) {
-  const L = playerLook(p);
-  const g = p.w && CH.WEAP[p.w] ? CH.WEAP[p.w].g : 0;
   if (!p.alive) { const dt = (now - (p.diedAt || 0)) / 1000; return dt < 0.9 ? ['die', dt / 0.9] : ['lie', 0]; }
   if (p.sleeping) return ['sleep', 0];
-  if (p.act && p.act.t > 0) {
-    const t = 1 - p.act.t / p.act.d;
-    return [p.act.a, Math.min(0.999, Math.max(0, t))];
+  const wc = windowCross(p.rx, p.ry, p);
+  if (wc) return ['climb', wc[0], wc[1]];
+  if (p.act && p.act.t > 0) return [p.act.a, Math.min(0.999, Math.max(0, 1 - p.act.t / p.act.d))];
+  if (p.hurt > 0) return ['hurt', Math.min(0.999, 1 - p.hurt / 0.22)];
+  const aim = CH.aimAnim(p.w);
+  if (aim && p.aimT > 0) return [aim, 0];
+  if ((p.spd || 0) > 0.15) {
+    if (p.m === 2) return ['run', (p.walk / CH.CYCLE.run) % 1];
+    if (p.m === 3) return ['sneak', (p.walk / CH.CYCLE.sneak) % 1];
+    return ['walk', (p.walk / CH.CYCLE.walk) % 1];
   }
-  if ((g === 'p' || g === 'p2' || g === 'r') && p.aimT > 0) return ['aim', 0];
-  const mv = p.spd || 0;
-  if (mv > 0.15) {
-    if (p.m === 2) return ['run', (p.walk / 1.6) % 1];
-    if (p.m === 3) return ['sneak', (p.walk / 0.7) % 1];
-    return ['walk', (p.walk / 1.0) % 1];
-  }
-  if (p.m === 3) return ['sneak', 0];
+  if (p.m === 3) return ['sneak', 0.25];
   return ['idle', (now / 3000) % 1];
 }
 function zombieAnim(z, now) {
   if (z.st === 6) return [z.fallF ? 'lieF' : 'lie', 0];
-  if (z.st === 7) return ['getup', Math.min(0.999, z.stT / 0.8)];
+  if (z.st === 7) return [z.fallF ? 'getupF' : 'getup', Math.min(0.999, z.stT / (z.upD || 1.4))];
+  if (z.st === 8) { const wc = windowCross(z.rx, z.ry, z); if (wc) return ['zcrawl', wc[0], wc[1]]; }
+  else windowCross(z.rx, z.ry, z);
   if (z.st === 5) return ['stagger', Math.min(0.999, z.stT / 0.5)];
   if (z.atk > 0) return ['zattack', Math.min(0.999, 1 - z.atk / 0.5)];
   if ((z.spd || 0) > 0.15) {
-    if (z.ty === 1 || z.spd > 2.6) return ['zrun', (z.walk / 1.5) % 1];
-    return ['zwalk', (z.walk / 0.8) % 1];
+    if (z.ty === 1 || z.spd > 2.6) return ['zrun', (z.walk / CH.CYCLE.zrun) % 1];
+    return ['zwalk', (z.walk / CH.CYCLE.zwalk) % 1];
   }
-  return ['idle', ((now / 2600) + z.v * 0.13) % 1];
+  return ['idle', ((now / 2600) + (z.v % 1000) * 0.13) % 1];
 }
 
 // ------------------------------------------------------------------ objetos del mapa
@@ -229,13 +261,84 @@ function objOpts(x, y, o) {
   }
   return op;
 }
-function roofSprite(x, y, b) {
+function roofSprite(x, y, b, prio) {
   const B = S.blds[b - 1];
   const hip = HIP_ROOF.has(B.t);
   const d0 = x - B.x, d1 = B.x + B.w - 1 - x, d2 = y - B.y, d3 = B.y + B.h - 1 - y;
-  if (hip) return ART.roof('h', B.r, Math.min(d0, 3), Math.min(d1, 3), Math.min(d2, 3), Math.min(d3, 3));
+  if (hip) {
+    // una chimenea por casa, en una casilla interior fija
+    const ch = HOUSE_LIKE.has(B.t) && B.w > 3 && B.h > 3 && x === B.x + 1 + (B.id % Math.max(1, B.w - 2)) && y === B.y + 1 + ((B.id >> 2) % Math.max(1, B.h - 2));
+    return ART.roof('h', B.r, Math.min(d0, 3), Math.min(d1, 3), Math.min(d2, 3), Math.min(d3, 3), ch, prio);
+  }
   const ac = d0 > 1 && d1 > 1 && d2 > 1 && d3 > 1 && ((x * 31 + y * 17) % 23 === 0);
-  return ART.roof('f', B.r, Math.min(d0, 1), Math.min(d1, 1), Math.min(d2, 1), Math.min(d3, 1), ac);
+  return ART.roof('f', B.r, Math.min(d0, 1), Math.min(d1, 1), Math.min(d2, 1), Math.min(d3, 1), ac, prio);
+}
+const isRoad = (k) => k === 'road' || k === 'roadlv' || k === 'roadlh' || k === 'parking';
+// capas del suelo de una casilla: bordes naturales, bordillos, sombra al pie de muros y muebles, detalles
+function groundExtras(g, x, y, i, gk, sx, sy, outside) {
+  for (let s = 0; s < 4; s++) {
+    const nx = x + NB[s][0], ny = y + NB[s][1];
+    if (nx < 0 || ny < 0 || nx >= S.W || ny >= S.H) continue;
+    const ni = ny * S.W + nx;
+    if (S.objs[S.obj[ni]].w) { const ov = ART.overlay('ao', s); if (ov) drawRaw(g, ov, sx, sy); continue; }
+    if (!outside || S.bld[ni]) continue;
+    const nk = S.grounds[S.ground[ni]];
+    if (nk === gk) continue;
+    if (ART.edgeFrom(nk, gk)) { const ov = ART.edge(nk, s, x & 3, y & 3); if (ov) drawRaw(g, ov, sx, sy); }
+    else if (gk === 'sidewalk' && isRoad(nk)) { const ov = ART.overlay('curb', s); if (ov) drawRaw(g, ov, sx, sy); }
+    else if (isRoad(gk) && nk === 'sidewalk') { const ov = ART.overlay('aoS', s); if (ov) drawRaw(g, ov, sx, sy); }
+  }
+  const o = S.obj[i];
+  if (o) {
+    const k = S.objs[o].k, f = ART.FOOT[k];
+    let ov = null;
+    if (f) ov = ART.overlay('foot', f);
+    else if (k === 'car_a') ov = ART.overlay('car', 'a');
+    else if (k === 'car_b') ov = ART.overlay('car', 'b');
+    if (ov) drawRaw(g, ov, sx, sy);
+  } else if (outside) {
+    for (let n = 0; n < 2; n++) {
+      const dd = ART.decoFor(gk, x, y, n);
+      if (!dd) continue;
+      const sp = ART.deco(dd[0], dd[1]);
+      if (sp) drawRaw(g, sp, sx + (dd[2] - dd[3]) * 32, sy + (dd[2] + dd[3] - 1) * 16);
+    }
+  }
+}
+// encarga por adelantado los sprites de una zona (los hilos los van generando)
+function prefetchArea(cx, cy, R, prio) {
+  for (let y = Math.max(0, cy - R); y <= Math.min(S.H - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(S.W - 1, cx + R); x++) {
+    const i = y * S.W + x, gk = S.grounds[S.ground[i]], b = S.bld[i];
+    ART.ground(gk, x & 3, y & 3, 0, prio);
+    if (gk === 'water') { ART.ground(gk, x & 3, y & 3, 1, prio + 1); ART.ground(gk, x & 3, y & 3, 2, prio + 1); }
+    const o = S.obj[i];
+    if (o && o !== S.objId.corpse) {
+      const def = S.objs[o];
+      if (def.k !== 'car_part') {
+        const op = objOpts(x, y, o);
+        ART.obj(def.k, op, prio);
+        if (def.w && b) { const B = S.blds[b - 1]; if (!(x === B.x || y === B.y)) ART.obj(def.k, Object.assign({}, op, { low: true }), prio + 1); }
+        if (!b && ART.SHADOWED.has(def.k)) ART.objShadow(def.k, op, prio + 1);
+        const f = ART.FOOT[def.k]; if (f) ART.overlay('foot', f, prio);
+      }
+    }
+    if (b) { roofSprite(x, y, b, prio); continue; }
+    for (let s = 0; s < 4; s++) {
+      const nx = x + NB[s][0], ny = y + NB[s][1];
+      if (nx < 0 || ny < 0 || nx >= S.W || ny >= S.H) continue;
+      const ni = ny * S.W + nx, nk = S.grounds[S.ground[ni]];
+      if (S.objs[S.obj[ni]].w) ART.overlay('ao', s, prio);
+      else if (!S.bld[ni] && nk !== gk && ART.edgeFrom(nk, gk)) ART.edge(nk, s, x & 3, y & 3, prio + 1);
+    }
+    if (!o) for (let n = 0; n < 2; n++) { const dd = ART.decoFor(gk, x, y, n); if (dd) ART.deco(dd[0], dd[1], prio + 1); }
+  }
+}
+let pfT = 0;
+function prefetch(now) {
+  if (typeof SPR === 'undefined' || !SPR.ok || now - pfT < 900) return;
+  pfT = now;
+  if (SPR.queued() > 400) return;
+  prefetchArea(Math.floor(RN.fx), Math.floor(RN.fy), 28, 3);
 }
 
 // ------------------------------------------------------------------ fotograma
@@ -245,7 +348,8 @@ function render(now) {
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#04050a'; g.fillRect(0, 0, W, H);
   if (!S.joined) return;
-  CH.setBudget(7);
+  CH.setBudget(7); ART.setBudget(5);
+  prefetch(now);
   const Z = S.zoom * S.dpr;
   const cpx = (S.cam.x - S.cam.y) * 32, cpy = (S.cam.x + S.cam.y) * 16;
   const ox = Math.round(W / 2 - cpx * Z), oy = Math.round(H / 2 - cpy * Z);
@@ -267,9 +371,10 @@ function render(now) {
       if (x < 0 || y < 0 || x >= Wd || y >= Hd) continue;
       const i = y * Wd + x, b = S.bld[i];
       if (b && b !== myB) { const du = e - pe, dv = d - pd; if (!(Math.abs(du) < 2.4 && dv > 0 && dv < 8)) continue; }
-      const gk = S.grounds[S.ground[i]];
+      const gk = S.grounds[S.ground[i]], sx = e * 32, sy = d * 16;
       const sp = ART.ground(gk, x & 3, y & 3, gk === 'water' ? wt : 0);
-      g.drawImage(sp.c, e * 32 - sp.ax / SC, d * 16 - sp.ay / SC, sp.w / SC, sp.h / SC);
+      if (sp) drawRaw(g, sp, sx, sy); else fillDiamond(g, sx, sy, GROUND_COL[gk] || '#555');
+      groundExtras(g, x, y, i, gk, sx, sy, !b);
     }
   }
   // 2) manchas de sangre en el suelo
@@ -303,7 +408,7 @@ function render(now) {
       const key = S.objs[o].k;
       if (!ART.SHADOWED.has(key)) continue;
       const sp = ART.objShadow(key, objOpts(x, y, o));
-      if (sp) sg.drawImage(sp.c, e * 32 - sp.ax, d * 16 - sp.ay, sp.w, sp.h);
+      if (sp) { const k = 1 / sp.S; sg.drawImage(sp.c, e * 32 - sp.ax * k, d * 16 - sp.ay * k, sp.w * k, sp.h * k); }
     }
   }
   const chars = [];
@@ -373,8 +478,8 @@ function render(now) {
     p.hidden = !!(b && b !== myB);
     if (p.hidden) continue;
     put(p.rx, p.ry, () => {
-      const [anim, t] = playerAnim(p, now);
-      const sp = CH.get(playerLook(p), anim, t, p.ra, p.id === S.myId);
+      const [anim, t, fa] = playerAnim(p, now);
+      const sp = CH.get(playerLook(p), anim, t, fa ?? p.ra);
       drawDyn(g, sp, (p.rx - p.ry) * 32, (p.rx + p.ry) * 16, Math.max(lightLevel(tx, ty), 3), p.hurt > 0 ? 0.55 : 0);
     });
   }
@@ -385,8 +490,8 @@ function render(now) {
     z.seen = !(b && b !== myB) && isVis(tx, ty);
     if (!z.seen) continue;
     put(z.rx, z.ry, () => {
-      const [anim, t] = zombieAnim(z, now);
-      const sp = CH.get(zombieLook(z.ty, z.v), anim, t, z.rd);
+      const [anim, t, fa] = zombieAnim(z, now);
+      const sp = CH.get(zombieLook(z.ty, z.v), anim, t, fa ?? z.rd);
       drawDyn(g, sp, (z.rx - z.ry) * 32, (z.rx + z.ry) * 16, lightLevel(tx, ty), z.flash > 0 ? 0.5 : 0);
     });
   }
@@ -413,16 +518,20 @@ function render(now) {
       const occ = Math.abs(du) < 2.2 && dv > 0.4 && dv < 8;
       if (roofed) {
         if (occ) g.globalAlpha = 0.28;
-        if (o && S.objs[o].w) { const sp = ART.obj(S.objs[o].k, objOpts(x, y, o)); if (sp) drawSp(g, sp, sx, sy, roofL); }
+        if (o && S.objs[o].w) {
+          const k = S.objs[o].k, sp = ART.obj(k, objOpts(x, y, o));
+          if (sp) drawSp(g, sp, sx, sy, roofL); else if (sp === undefined) drawPrism(g, sx, sy, ART.WH, WALL_COL[k] || '#8a8a86', roofL);
+        }
         const rs = roofSprite(x, y, b);
         if (rs) drawSp(g, rs, sx, sy, roofL);
+        else if (rs === undefined) { g.save(); g.translate(0, -ART.WH * 30); drawPrism(g, sx, sy, 0.3, ROOF_COL[S.blds[b - 1].r % ROOF_COL.length], roofL); g.restore(); }
         if (occ) g.globalAlpha = 1;
         continue;
       }
       const def = S.objs[o];
       if (def.k === 'car_part') continue;
       if (o === corpseO) {
-        const lk = zombieLook(0, (x * 5 + y * 3) % 24);
+        const lk = zombieLook(0, (x * 5 + y * 3) % 16);
         const sp = CH.get(lk, 'lie', 0, (x * 1.7 + y) % 6.28);
         drawDyn(g, sp, sx, sy + 16, lightLevel(x, y));
         continue;
@@ -430,11 +539,14 @@ function render(now) {
       const op = objOpts(x, y, o);
       op.low = !!(B && def.w && b === myB && !(x === B.x || y === B.y));
       const sp = ART.obj(def.k, op);
-      if (!sp) continue;
       const tall = def.w || def.k === 'tree' || def.k === 'pine';
       const fade = occ && tall && !op.low && Math.abs(du) < (def.w ? 1.9 : 2.4);
       if (fade) g.globalAlpha = 0.3;
-      drawSp(g, sp, sx, sy, lightLevel(x, y));
+      // los muros de mi edificio nunca quedan más oscuros que su interior (las esquinas no siempre las alcanza la vista)
+      let L = lightLevel(x, y);
+      if (def.w && b && b === myB) L = Math.max(L, Math.round(Math.min(1, RN.ambIn) * (NLIGHT - 1) * 0.85));
+      if (sp) drawSp(g, sp, sx, sy, L);
+      else if (sp === undefined && def.w) drawPrism(g, sx, sy, op.low ? ART.LOWH : ART.WH, WALL_COL[def.k] || WALL_COL[op.wall] || '#8a8a86', L);
       if (fade) g.globalAlpha = 1;
       if (o === fireOn) drawFlame(g, sx, sy + 16, now + x * 311, 1);
     }

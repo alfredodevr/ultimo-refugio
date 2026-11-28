@@ -616,7 +616,8 @@ func (ge *gen) makeBuilding(typ string, x, y, bw, bh, side int) *Building {
 				} else if ge.r.Float64() < 0.04 {
 					t = ZT_FAT
 				}
-				ge.g.addZombie(float64(zx)+0.5, float64(zy)+0.5, t)
+				z := ge.g.addZombie(float64(zx)+0.5, float64(zy)+0.5, t)
+				z.Var = z.Var%1000 + 1000*ge.g.outfitFor(typ)
 				break
 			}
 		}

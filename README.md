@@ -21,12 +21,22 @@ ejecutable mediante «Unirse a otra partida».
 
 ## Qué tiene
 
-- Gráficos 3D prerenderizados: personajes con esqueleto y animaciones (andar,
-  correr, sigilo, golpes según el arma, disparos, lanzamientos, empujones,
-  pisotones, tambaleo de los zombis, derribos, caídas y muertes), texturas
-  procedurales (ladrillo, revestimiento, papel pintado, tejas, asfalto, césped,
-  parqué, baldosas, agua), sombras del sol, luz suave y mucha sangre: chorros,
-  manchas y charcos que se quedan en el suelo.
+- Gráficos 3D prerenderizados de aspecto realista: iluminación con oclusión
+  ambiental y relieve, personajes con anatomía y ropa detallada (los zombis visten
+  según dónde estaban: policías, médicos, bomberos, obreros, granjeros…), marcha
+  sin deslizamientos y una animación distinta para cada tipo de arma (puños,
+  cuchillo, machete, contundentes, bate, hacha, mazo, katana, lanza, motosierra,
+  pistola, revólver, escopetas, rifle de cerrojo, fusil, subfusil, ballesta y
+  lanzamientos), además de recarga, empujones, pisotones, tambaleo, derribos,
+  caídas y muertes.
+- Ventanas rotas: se cruzan trepando; los zombis las pasan arrastrándose, caen
+  de bruces al otro lado y tardan en levantarse.
+- Escenario con texturas en relieve (césped que invade aceras y caminos,
+  bordillos, asfalto agrietado, parqué, baldosas, agua con brillos), detalles
+  sueltos (matas, flores, hojas, piedras, basura), cuadros, cortinas y persianas,
+  bajantes, chimeneas, coches abandonados con polvo y óxido, sombras del sol,
+  luz suave y mucha sangre: chorros, manchas y charcos que se quedan en el suelo.
+- Los gráficos se generan en paralelo (Web Workers) usando todos los núcleos.
 
 - Mundo generado al azar de 240×240 casillas: pueblo con 32 casas, supermercado,
   hospital, comisaría, bomberos, ferretería, farmacia, restaurante, bar, tienda de
@@ -69,8 +79,9 @@ defs.go        objetos, recetas, tablas de botín, tipos de edificio
 save.go        guardado y carga (gzip + JSON)
 platform*.go   navegador, UPnP, consola de Windows
 web/           cliente: motor de sprites 3D (r3d.js), personajes y animaciones
-               (chars.js), escenario (art.js), efectos y sangre (fx.js),
-               render isométrico, interfaz y sonido
+               (chars.js), escenario (art.js), generación en paralelo
+               (spr.js + worker.js), efectos y sangre (fx.js), render
+               isométrico, interfaz y sonido
 paquete/       LEEME.txt y lanzador de macOS que van dentro de los zips
 ```
 
@@ -80,7 +91,7 @@ Requiere Go 1.22 o superior.
 
 ```bash
 go test ./...
-go run . -dev          # modo desarrollo: trucos por chat (/give, /tp, /spawn, /time…)
+go run . -dev          # modo desarrollo: trucos por chat (/give, /tp, /spawn, /spawnat, /time…)
 ./build.sh             # genera descargas/UltimoRefugio-Windows.zip y -Mac.zip
 ```
 
