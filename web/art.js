@@ -589,59 +589,92 @@ const ART = (() => {
   }
 
   // ------------------------------------------------------------ vegetación
+  const v3add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], v3mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const v3nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const v3crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // dirección desviada un ángulo "ang" de d, girada "rot" alrededor de d
+  function deviate(d, ang, rot) {
+    const ref = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const e1 = v3nrm(v3crs(d, ref)), e2 = v3crs(d, e1);
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    return v3nrm(v3add(v3mul(d, c), v3add(v3mul(e1, sn * Math.cos(rot)), v3mul(e2, sn * Math.sin(rot)))));
+  }
+  // ramas recursivas; devuelve las puntas (para colgar el follaje)
+  function branches(s, a, dir, len, r, depth, R, ends, m, up) {
+    const b = v3add(a, v3mul(dir, len));
+    s.rc(a, b, r, r * 0.72, m);
+    if (depth === 0) { ends.push([b, dir]); return; }
+    const n = depth > 2 ? 2 + (R() < 0.5 ? 1 : 0) : 2 + (R() < 0.3 ? 1 : 0);
+    const rot0 = R() * 6.2832;
+    for (let k = 0; k < n; k++) {
+      let nd = deviate(dir, 0.38 + R() * 0.5, rot0 + k * 6.2832 / n + R() * 0.6);
+      nd = v3nrm(v3add(nd, [0, 0, up]));
+      branches(s, b, nd, len * (0.66 + R() * 0.14), r * 0.66, depth - 1, R, ends, m, up);
+    }
+  }
+  // racimo de hojas: muchas bolas pequeñas alrededor de un punto (huecos, luz y sombra entre ellas)
+  function leafCluster(s, c, rad, n, pal, R, up) {
+    for (let j = 0; j < n; j++) {
+      const u = R() * 2 - 1 + up, ph = R() * 6.2832, rh = Math.sqrt(Math.max(0, 1 - Math.min(1, u * u)));
+      const d = rad * (0.35 + R() * 0.65), r0 = rad * (0.26 + R() * 0.2);
+      s.ell(c[0] + Math.cos(ph) * rh * d, c[1] + Math.sin(ph) * rh * d, c[2] + Math.min(1, u) * d * 0.7, r0, r0, r0 * 0.78, pal[Math.floor(R() * pal.length)]);
+    }
+  }
+  // árboles de hoja: 0-2 verdes de distinta forma, 3 otoñal, 4 seco
   function treeScene(v) {
-    const s = scn(), R = rnd(v * 31 + 7), pal = TREEPAL[v % 4];
-    const th = 1.05 + R() * 0.3;
-    const top = [0.5 + (R() - 0.5) * 0.14, 0.5 + (R() - 0.5) * 0.14, th + 0.6];
-    // raíces y tronco
-    for (let k = 0; k < 5; k++) { const a = k * 1.2566 + R() * 0.6; s.rc([0.5, 0.5, 0.12], [0.5 + Math.cos(a) * 0.22, 0.5 + Math.sin(a) * 0.22, -0.01], 0.06, 0.02, M.bark); }
-    s.rc([0.5, 0.5, -0.02], top, 0.115, 0.06, M.bark);
-    // ramas principales con su racimo de hojas al final
-    const nb = 4 + Math.floor(R() * 2), clusters = [];
+    const s = scn(), R = rnd(v * 31 + 7), kind = v % 5;
+    const bark = kind === 1 ? mat('bark', '#8f8a7f') : M.bark;
+    const th = 0.95 + R() * 0.3;
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566 + R() * 0.6; s.rc([0.5, 0.5, 0.12], [0.5 + Math.cos(a) * 0.24, 0.5 + Math.sin(a) * 0.24, -0.01], 0.06, 0.018, bark); }
+    const lean = [(R() - 0.5) * 0.12, (R() - 0.5) * 0.12, 1];
+    const top = v3add([0.5, 0.5, 0], v3mul(v3nrm(lean), th));
+    s.rc([0.5, 0.5, -0.02], top, 0.12, 0.085, bark);
+    const ends = [];
+    const depth = kind === 4 ? 4 : 3;
+    const nb = 3 + (R() < 0.5 ? 1 : 0);
     for (let k = 0; k < nb; k++) {
-      const a = k / nb * 6.2832 + R() * 0.7, z0 = th * (0.62 + R() * 0.3), f0 = z0 / top[2];
-      const base = [0.5 + (top[0] - 0.5) * f0, 0.5 + (top[1] - 0.5) * f0, z0];
-      const rr = 0.4 + R() * 0.28, end = [0.5 + Math.cos(a) * rr, 0.5 + Math.sin(a) * rr, z0 + 0.5 + R() * 0.5];
-      s.rc(base, end, 0.05, 0.022, M.bark);
-      clusters.push([end[0], end[1], end[2] + 0.12, 0.4 + R() * 0.16]);
+      const d = v3nrm([Math.cos(k * 6.2832 / nb + R()) * 0.75, Math.sin(k * 6.2832 / nb + R()) * 0.75, 0.75 + R() * 0.35]);
+      branches(s, top, d, kind === 1 ? 0.5 : 0.56, 0.075, depth, R, ends, bark, kind === 1 ? 0.35 : 0.18);
     }
-    clusters.push([top[0], top[1], top[2] + 0.42, 0.5 + R() * 0.12]);
-    // follaje: núcleo oscuro y bolas de hojas alrededor (más arriba que abajo)
-    for (const [cx, cy, cz, cr] of clusters) {
-      s.ell(cx, cy, cz, cr * 0.78, cr * 0.78, cr * 0.64, pal[2]);
-      for (let j = 0; j < 9; j++) {
-        const u = R() * 1.7 - 0.7, ph = R() * 6.2832, rh = Math.sqrt(Math.max(0, 1 - u * u));
-        const d = cr * (0.55 + R() * 0.25), r0 = cr * (0.3 + R() * 0.17);
-        s.ell(cx + Math.cos(ph) * rh * d, cy + Math.sin(ph) * rh * d, cz + u * d * 0.8, r0, r0, r0 * 0.86, pal[(j + Math.floor(R() * 4)) % 4]);
-      }
-    }
+    branches(s, top, [0, 0, 1], 0.5, 0.07, depth - 1, R, ends, bark, 0.2);
+    if (kind === 4) return s;   // árbol seco: sólo ramas
+    const pal = TREEPAL[kind === 3 ? 3 : kind];
+    // núcleo de la copa (oscuro) y racimos en cada punta
+    let cx = 0, cy = 0, cz = 0;
+    for (const [e] of ends) { cx += e[0]; cy += e[1]; cz += e[2]; }
+    cx /= ends.length; cy /= ends.length; cz /= ends.length;
+    s.ell(cx, cy, cz - 0.05, 0.55, 0.55, 0.42, pal[2]);
+    for (const [e] of ends) leafCluster(s, e, 0.28 + R() * 0.08, 7, pal, R, 0.25);
     return s;
   }
   function pineScene(v) {
     const s = scn(), R = rnd(v * 17 + 3);
-    const H = 3.25 + R() * 0.45;
-    for (let k = 0; k < 4; k++) { const a = k * 1.5708 + R() * 0.5; s.rc([0.5, 0.5, 0.1], [0.5 + Math.cos(a) * 0.17, 0.5 + Math.sin(a) * 0.17, -0.01], 0.05, 0.02, M.pbark); }
-    s.rc([0.5, 0.5, -0.02], [0.5, 0.5, H * 0.86], 0.095, 0.03, M.pbark);
-    const tiers = 7;
+    const H = 3.2 + R() * 0.5;
+    for (let k = 0; k < 4; k++) { const a = k * 1.5708 + R() * 0.5; s.rc([0.5, 0.5, 0.1], [0.5 + Math.cos(a) * 0.17, 0.5 + Math.sin(a) * 0.17, -0.01], 0.05, 0.018, M.pbark); }
+    s.rc([0.5, 0.5, -0.02], [0.5, 0.5, H * 0.9], 0.095, 0.025, M.pbark);
+    const tiers = 9;
     for (let k = 0; k < tiers; k++) {
-      const t = k / (tiers - 1), z = 0.6 + t * (H - 0.95), rad = 0.86 * (1 - t) + 0.17;
-      const nbr = 7 - Math.floor(t * 3);
+      const t = k / (tiers - 1), z = 0.5 + t * (H - 0.8), rad = 0.9 * (1 - t) + 0.14;
+      const nbr = Math.max(4, 8 - Math.floor(t * 5));
+      s.ell(0.5, 0.5, z + 0.02, rad * 0.42, rad * 0.42, 0.2, M.needles[3]);
       for (let j = 0; j < nbr; j++) {
-        const a = j / nbr * 6.2832 + R() * 0.6 + k * 0.45, ca = Math.cos(a), sa = Math.sin(a);
-        s.oell([0.5 + ca * rad * 0.5, 0.5 + sa * rad * 0.5, z - 0.1], [ca, sa, -0.4], [-sa, ca, 0], [0.35 * ca, 0.35 * sa, 1], rad * 0.58, rad * 0.32, 0.13, M.needles[Math.floor(R() * 4)]);
+        // rama caída con "almohadillas" de agujas a lo largo
+        const a = j / nbr * 6.2832 + R() * 0.5 + k * 0.7, ca = Math.cos(a), sa = Math.sin(a);
+        const d = v3nrm([ca, sa, -0.32 - R() * 0.15]), e = v3add([0.5, 0.5, z + 0.04], v3mul(d, rad));
+        s.rc([0.5, 0.5, z + 0.04], e, 0.016, 0.006, M.pbark);
+        for (let q = 0; q < 3; q++) {
+          const f = 0.35 + q * 0.28, c = v3add([0.5, 0.5, z + 0.04], v3mul(d, rad * f));
+          s.oell(c, d, [-sa, ca, 0], v3crs(d, [-sa, ca, 0]), rad * 0.2 + 0.05, 0.075 + 0.03 * (1 - f), 0.05, M.needles[Math.floor(R() * 4)]);
+        }
       }
-      s.ell(0.5, 0.5, z, rad * 0.55, rad * 0.55, 0.24, M.needles[3]);
     }
-    s.ell(0.5, 0.5, H + 0.05, 0.1, 0.1, 0.3, M.needles[1]);
+    s.ell(0.5, 0.5, H + 0.02, 0.07, 0.07, 0.26, M.needles[1]);
     return s;
   }
   function bushScene(v, berry) {
     const s = scn(), R = rnd(v * 13 + 11), pal = TREEPAL[(v + 1) % 3];
-    s.ell(0.5, 0.5, 0.28, 0.26, 0.26, 0.24, pal[2]);
-    for (let k = 0; k < 11; k++) {
-      const a = R() * 6.2832, rr = 0.08 + R() * 0.2, rad = 0.13 + R() * 0.1;
-      s.ell(0.5 + Math.cos(a) * rr, 0.5 + Math.sin(a) * rr, 0.18 + R() * 0.34, rad, rad, rad * 0.85, pal[Math.floor(R() * 4)]);
-    }
+    s.ell(0.5, 0.5, 0.26, 0.27, 0.27, 0.22, pal[2]);
+    for (let k = 0; k < 5; k++) { const a = R() * 6.2832, rr = 0.06 + R() * 0.16; leafCluster(s, [0.5 + Math.cos(a) * rr, 0.5 + Math.sin(a) * rr, 0.22 + R() * 0.26], 0.17, 6, pal, R, 0.2); }
     if (berry) for (let k = 0; k < 22; k++) { const a = R() * 6.2832, rr = 0.24 + R() * 0.14; s.ell(0.5 + Math.cos(a) * rr, 0.5 + Math.sin(a) * rr, 0.18 + R() * 0.4, 0.03, 0.03, 0.03, M.berry); }
     return s;
   }
@@ -834,7 +867,7 @@ const ART = (() => {
     else if (key.startsWith('door')) v = 0;
     else if (key.startsWith('window')) v = key === 'window_broken' ? v % 4 : o.house ? v % 2 : v % 6;
     else if (key.startsWith('fence')) v = 0;
-    else if (key === 'tree') v %= 4;
+    else if (key === 'tree') v %= 5;
     else if (key === 'pine' || key === 'bush' || key === 'bush_berry') v %= 3;
     if (v === (o.v || 0)) return o;
     return Object.assign({}, o, { v });
@@ -959,6 +992,11 @@ const ART = (() => {
           s.cap([cx, cy, 0.013], [cx + Math.cos(bA) * l * 0.5, cy + Math.sin(bA) * l * 0.5, 0.01], 0.008, M.bark);
         }
         break;
+      case 'deadbush': {
+        const ends = [], bm = mat('bark', '#6a5440');
+        for (let k = 0; k < 3; k++) branches(s, [0.5, 0.5, 0], v3nrm([Math.cos(k * 2.1 + v) * 0.6, Math.sin(k * 2.1 + v) * 0.6, 1]), 0.12, 0.012, 2, R, ends, bm, 0.25);
+        break;
+      }
       case 'stones':
         for (let i = 0; i < 3; i++) { const a = R() * 6.28, rr = R() * 0.14, r0 = 0.03 + R() * 0.04; s.oell([0.5 + Math.cos(a) * rr, 0.5 + Math.sin(a) * rr, r0 * 0.35], [Math.cos(a), Math.sin(a), 0.1], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1], r0 * 1.2, r0, r0 * 0.7, i % 2 ? M.rock : M.rock2); }
         break;
@@ -979,8 +1017,8 @@ const ART = (() => {
     const r = (hsh % 1000) / 1000, v = (hsh >>> 10) & 3, ox = ((hsh >>> 12) & 255) / 255, oy = ((hsh >>> 20) & 255) / 255;
     let k = null;
     switch (gk) {
-      case 'grass': k = r < 0.34 ? 'tuft' : r < 0.42 ? 'tuftD' : r < 0.47 ? 'flower' : r < 0.5 ? 'stones' : null; break;
-      case 'forest': k = r < 0.32 ? 'leaves' : r < 0.52 ? 'tuft' : r < 0.6 ? 'twigs' : r < 0.63 ? 'stones' : null; break;
+      case 'grass': k = r < 0.34 ? 'tuft' : r < 0.42 ? 'tuftD' : r < 0.47 ? 'flower' : r < 0.5 ? 'stones' : r < 0.515 ? 'deadbush' : null; break;
+      case 'forest': k = r < 0.32 ? 'leaves' : r < 0.52 ? 'tuft' : r < 0.6 ? 'twigs' : r < 0.63 ? 'stones' : r < 0.68 ? 'deadbush' : null; break;
       case 'dirt': k = r < 0.1 ? 'stones' : r < 0.18 ? 'tuftD' : null; break;
       case 'field': k = r < 0.06 ? 'tuftD' : null; break;
       case 'sand': k = r < 0.05 ? 'stones' : null; break;

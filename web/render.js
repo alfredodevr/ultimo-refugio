@@ -280,13 +280,15 @@ function groundExtras(g, x, y, i, gk, sx, sy, outside) {
     const nx = x + NB[s][0], ny = y + NB[s][1];
     if (nx < 0 || ny < 0 || nx >= S.W || ny >= S.H) continue;
     const ni = ny * S.W + nx;
-    if (S.objs[S.obj[ni]].w) { const ov = ART.overlay('ao', s); if (ov) drawRaw(g, ov, sx, sy); continue; }
+    if (S.objs[S.obj[ni]].w) { const ov = ART.overlay('ao', s); if (ov) drawRaw(g, ov, sx, sy); else if (ov === undefined) RN.miss = true; continue; }
     if (!outside || S.bld[ni]) continue;
     const nk = S.grounds[S.ground[ni]];
     if (nk === gk) continue;
-    if (ART.edgeFrom(nk, gk)) { const ov = ART.edge(nk, s, x & 3, y & 3); if (ov) drawRaw(g, ov, sx, sy); }
-    else if (gk === 'sidewalk' && isRoad(nk)) { const ov = ART.overlay('curb', s); if (ov) drawRaw(g, ov, sx, sy); }
-    else if (isRoad(gk) && nk === 'sidewalk') { const ov = ART.overlay('aoS', s); if (ov) drawRaw(g, ov, sx, sy); }
+    let ov = null;
+    if (ART.edgeFrom(nk, gk)) ov = ART.edge(nk, s, x & 3, y & 3);
+    else if (gk === 'sidewalk' && isRoad(nk)) ov = ART.overlay('curb', s);
+    else if (isRoad(gk) && nk === 'sidewalk') ov = ART.overlay('aoS', s);
+    if (ov) drawRaw(g, ov, sx, sy); else if (ov === undefined) RN.miss = true;
   }
   const o = S.obj[i];
   if (o) {
@@ -295,13 +297,13 @@ function groundExtras(g, x, y, i, gk, sx, sy, outside) {
     if (f) ov = ART.overlay('foot', f);
     else if (k === 'car_a') ov = ART.overlay('car', 'a');
     else if (k === 'car_b') ov = ART.overlay('car', 'b');
-    if (ov) drawRaw(g, ov, sx, sy);
+    if (ov) drawRaw(g, ov, sx, sy); else if (ov === undefined) RN.miss = true;
   } else if (outside) {
     for (let n = 0; n < 2; n++) {
       const dd = ART.decoFor(gk, x, y, n);
       if (!dd) continue;
       const sp = ART.deco(dd[0], dd[1]);
-      if (sp) drawRaw(g, sp, sx + (dd[2] - dd[3]) * 32, sy + (dd[2] + dd[3] - 1) * 16);
+      if (sp) drawRaw(g, sp, sx + (dd[2] - dd[3]) * 32, sy + (dd[2] + dd[3] - 1) * 16); else if (sp === undefined) RN.miss = true;
     }
   }
 }
@@ -333,6 +335,84 @@ function prefetchArea(cx, cy, R, prio) {
     if (!o) for (let n = 0; n < 2; n++) { const dd = ART.decoFor(gk, x, y, n); if (dd) ART.deco(dd[0], dd[1], prio + 1); }
   }
 }
+// ------------------------------------------------------------------ suelo cacheado por trozos
+// El suelo (con bordes, sombras de contacto y detalles) casi nunca cambia: se dibuja una vez por
+// trozo de 8×8 casillas en un lienzo propio y cada fotograma sólo se pegan unos pocos lienzos.
+const GCN = 8, GC_MAX = 110;
+const GCH = new Map();
+function chunkKey(cx, cy) { return cx * 4096 + cy; }
+function groundDirty(i) {
+  const x = i % S.W, y = Math.floor(i / S.W);
+  for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const cx = Math.floor((x + dx) / GCN), cy = Math.floor((y + dy) / GCN), c = GCH.get(chunkKey(cx, cy));
+    if (c) c.dirty = true;
+  }
+}
+function renderChunk(c, wt) {
+  const sc = c.sc, x0 = c.cx * GCN, y0 = c.cy * GCN;
+  const left = (x0 - y0 - GCN) * 32 - 36, top = (x0 + y0) * 16 - 30;
+  const W = (GCN * 64 + 72) * sc, H = (GCN * 32 + 64) * sc;
+  if (!c.cv || c.cv.width !== W || c.cv.height !== H) { c.cv = document.createElement('canvas'); c.cv.width = W; c.cv.height = H; }
+  const g = c.cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  g.setTransform(sc, 0, 0, sc, -left * sc, -top * sc);
+  g.imageSmoothingEnabled = true;
+  RN.miss = false;
+  let water = false;
+  for (let d = 0; d <= 2 * (GCN - 1); d++) for (let x = x0 + Math.max(0, d - GCN + 1); x <= x0 + Math.min(d, GCN - 1); x++) {
+    const y = y0 + d - (x - x0);
+    if (x >= S.W || y >= S.H) continue;
+    const i = y * S.W + x, gk = S.grounds[S.ground[i]];
+    const sx = (x - y) * 32, sy = (x + y) * 16;
+    if (gk === 'water') water = true;
+    const sp = ART.ground(gk, x & 3, y & 3, gk === 'water' ? wt : 0);
+    if (sp) drawRaw(g, sp, sx, sy); else { fillDiamond(g, sx, sy, GROUND_COL[gk] || '#555'); RN.miss = true; }
+    groundExtras(g, x, y, i, gk, sx, sy, !S.bld[i]);
+  }
+  c.left = left; c.top = top; c.water = water; c.wt = wt; c.dirty = false; c.miss = RN.miss; c.t = performance.now();
+}
+function drawGroundChunks(g, d0, d1, e0, e1, wt, now) {
+  const sc = Math.min(2, Math.max(1, Math.ceil(S.zoom * S.dpr - 0.15)));
+  // casillas visibles → trozos visibles
+  const xs = [], ys = [];
+  for (const [d, e] of [[d0, e0], [d0, e1], [d1, e0], [d1, e1]]) { xs.push((d + e) / 2); ys.push((d - e) / 2); }
+  const cx0 = Math.floor((Math.min(...xs) - 1) / GCN), cx1 = Math.floor((Math.max(...xs) + 1) / GCN);
+  const cy0 = Math.floor((Math.min(...ys) - 1) / GCN), cy1 = Math.floor((Math.max(...ys) + 1) / GCN);
+  let budget = 6;   // trozos que se pueden (re)dibujar en este fotograma
+  const list = [];
+  for (let cy = Math.max(0, cy0); cy <= Math.min(Math.floor((S.H - 1) / GCN), cy1); cy++) for (let cx = Math.max(0, cx0); cx <= Math.min(Math.floor((S.W - 1) / GCN), cx1); cx++) {
+    // descartar los trozos que caen fuera de la pantalla
+    const x0 = cx * GCN, y0 = cy * GCN;
+    const dmin = x0 + y0, dmax = x0 + y0 + 2 * GCN, emin = x0 - y0 - GCN, emax = x0 - y0 + GCN;
+    if (dmax < d0 || dmin > d1 || emax < e0 || emin > e1) continue;
+    list.push([cx, cy]);
+  }
+  // los más cercanos al centro primero
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+  list.sort((a, b) => Math.hypot(a[0] * GCN - mx, a[1] * GCN - my) - Math.hypot(b[0] * GCN - mx, b[1] * GCN - my));
+  for (const [cx, cy] of list) {
+    const k = chunkKey(cx, cy);
+    let c = GCH.get(k);
+    const stale = c && (c.dirty || c.sc !== sc || (c.water && c.wt !== wt) || (c.miss && now - c.t > 250));
+    if ((!c || stale) && (budget > 0 || !c)) {
+      if (!c) { c = { cx, cy }; GCH.set(k, c); }
+      c.sc = sc; renderChunk(c, wt); budget--;
+    }
+  }
+  // se pegan de atrás hacia delante (los detalles que sobresalen quedan bien superpuestos)
+  list.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]) || a[0] - b[0]);
+  for (const [cx, cy] of list) {
+    const c = GCH.get(chunkKey(cx, cy));
+    if (!c || !c.cv) continue;
+    c.used = now;
+    g.drawImage(c.cv, c.left, c.top, c.cv.width / c.sc, c.cv.height / c.sc);
+  }
+  if (GCH.size > GC_MAX) {
+    const arr = [...GCH.entries()].sort((a, b) => (a[1].used || 0) - (b[1].used || 0));
+    for (let k = 0; k < arr.length - GC_MAX; k++) GCH.delete(arr[k][0]);
+  }
+}
+
 let pfT = 0;
 function prefetch(now) {
   if (typeof SPR === 'undefined' || !SPR.ok || now - pfT < 900) return;
@@ -364,19 +444,8 @@ function render(now) {
   setupLights(now);
   const sun = RN.df > 0.5 ? Math.min(1, (RN.df - 0.5) * 2) : 0;
 
-  // 1) suelo
-  for (let d = d0; d <= d1; d++) {
-    for (let e = e0 + ((d + e0) & 1); e <= e1; e += 2) {
-      const x = (d + e) >> 1, y = (d - e) >> 1;
-      if (x < 0 || y < 0 || x >= Wd || y >= Hd) continue;
-      const i = y * Wd + x, b = S.bld[i];
-      if (b && b !== myB) { const du = e - pe, dv = d - pd; if (!(Math.abs(du) < 2.4 && dv > 0 && dv < 8)) continue; }
-      const gk = S.grounds[S.ground[i]], sx = e * 32, sy = d * 16;
-      const sp = ART.ground(gk, x & 3, y & 3, gk === 'water' ? wt : 0);
-      if (sp) drawRaw(g, sp, sx, sy); else fillDiamond(g, sx, sy, GROUND_COL[gk] || '#555');
-      groundExtras(g, x, y, i, gk, sx, sy, !b);
-    }
-  }
+  // 1) suelo (pre-dibujado por trozos)
+  drawGroundChunks(g, d0, d1, e0, e1, wt, now);
   // 2) manchas de sangre en el suelo
   FX.drawDecals(g, (x, y) => { const tx = Math.floor(x), ty = Math.floor(y); if (tx < 0 || ty < 0 || tx >= Wd || ty >= Hd) return false; const b = S.bld[ty * Wd + tx]; return !(b && b !== myB); });
   // 3) sombras (sol de día + contacto bajo los personajes)

@@ -23,7 +23,9 @@ WINDOWS
   4. Si el Firewall de Windows pregunta, marca "Redes privadas" y pulsa
      "Permitir acceso". Sin esto tu compañero no podrá conectarse.
   5. Se abre una ventana negra (el servidor: NO la cierres mientras
-     jugáis) y el juego en tu navegador.
+     jugáis) y el juego en SU PROPIA VENTANA (usa el motor de Edge,
+     que ya viene con Windows, con aceleración por tarjeta gráfica).
+     F11 = pantalla completa.
 
 MAC
   Opción fácil: si tu compañero con Windows crea la partida, en el Mac
@@ -37,7 +39,8 @@ MAC
      baja hasta abajo y pulsa "Abrir igualmente". Solo hace falta la
      primera vez.
   3. Se abre una ventana de Terminal (el servidor: no la cierres) y el
-     juego en el navegador.
+     juego en su propia ventana si tienes Chrome, Edge o Brave (si no,
+     en Safari). F11 o Ctrl+Cmd+F = pantalla completa.
 
 
 ---------------------------------------------------------------------
@@ -94,6 +97,7 @@ Si cambiáis de puerto: UltimoRefugio.exe -port 28000
   I o Tab ........ inventario         B ............ fabricar/construir
   M .............. mapa               Enter ........ chat
   Rueda .......... zoom               Esc .......... menú
+  F11 ............ pantalla completa
   F1 ............. ayuda dentro del juego
 
 
@@ -161,8 +165,8 @@ EL MISMO NOMBRE de superviviente. Para empezar de cero usa el botón
 "Borrar partida y crear un mundo nuevo" del menú.
 
 Cerrar el juego: en el menú (Esc) > "Guardar y salir", o cerrar la
-ventana negra del servidor. Si cerráis el navegador, el servidor se
-apaga solo a los 3 minutos (guardando antes).
+ventana del juego (se guarda y se cierra solo si no queda nadie
+conectado), o cerrar la ventana negra del servidor.
 
 
 ---------------------------------------------------------------------
@@ -176,6 +180,10 @@ apaga solo a los 3 minutos (guardando antes).
  - Por internet no conecta: usad Tailscale (opción 2), es lo más
    sencillo y fiable.
  - El navegador no se abre solo: abre tú  http://localhost:27015
- - Se ve lento: usad Chrome o Edge y acercad la cámara con la rueda.
+ - La PRIMERA vez que entras tarda un poco más: el juego dibuja los
+   personajes, árboles y edificios en 3D usando todos los núcleos del
+   procesador y los guarda. Las siguientes veces carga casi al instante.
+ - Se ve lento: usad Chrome o Edge (la ventana propia del juego) y
+   acercad la cámara con la rueda.
  - Registro de errores: en la misma carpeta que la partida guardada,
    archivo registro.log.

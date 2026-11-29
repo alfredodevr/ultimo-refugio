@@ -45,7 +45,7 @@ function onMsg(m) {
     case 'inv': S.inv = m.inv || []; S.eq = { w: m.w, a: m.a, b: m.b }; UI.invDirty = true; UI.craftDirty = true; UI.hotDirty = true; break;
     case 'roster': onRoster(m.pl || []); break;
     case 'tiles':
-      for (const [i, o] of m.c) { S.obj[i] = o; if (S.explored[i]) S.mapDirty.push(i); }
+      for (const [i, o] of m.c) { S.obj[i] = o; if (S.explored[i]) S.mapDirty.push(i); groundDirty(i); }
       S.visDirty = true; break;
     case 'cont':
       if (m.close) { if (S.cont) UI.closeCont(false); }
@@ -92,18 +92,24 @@ function prepareGraphics(done) {
   const cx = Math.floor(S.px), cy = Math.floor(S.py);
   const fill = (f) => { $('load-fill').style.width = Math.round(f * 100) + '%'; };
   if (SPR.ok) {
-    prefetchArea(cx, cy, 20, 1);
+    // imprescindible (prioridad 1): el escenario cercano, tu personaje andando y un zombi genérico
+    prefetchArea(cx, cy, 13, 1);
     const L = CH.lookPlayer(UI.look || 0, null, null, null);
-    for (const a of PLAYER_ANIMS) for (let d = 0; d < 16; d++) for (let f = 0; f < CH.frames(a); f++) CH.request(L, a, f, d, 1);
-    const total = Math.max(1, SPR.queued()), t0 = performance.now();
+    CH.setGeneric('p', L);
+    for (const a of ['idle', 'walk']) for (let d = 0; d < 16; d++) for (let f = 0; f < CH.frames(a); f++) CH.request(L, a, f, d, 1);
+    for (let d = 0; d < 16; d++) for (let f = 0; f < CH.frames('run'); f++) CH.request(L, 'run', f, d, 2);
+    const GZ = CH.lookZombie(0, 5);
+    CH.setGeneric('z', GZ);
+    for (const a of ['idle', 'zwalk']) for (let d = 0; d < 16; d += 2) for (let f = 0; f < CH.frames(a); f++) CH.request(GZ, a, f, d, 1);
+    const total = Math.max(1, SPR.queuedPrio(1)), t0 = performance.now();
     let lastDone = SPR.done, lastT = t0;
     const step = () => {
-      const left = SPR.queued(), now = performance.now();
+      const left = SPR.queuedPrio(1), now = performance.now();
       fill(1 - left / total);
       if (SPR.done !== lastDone) { lastDone = SPR.done; lastT = now; }
       // sin respuesta de los hilos: se sigue dibujando en el hilo principal
       if (now - lastT > 9000 && SPR.done === 0) { console.warn('workers sin respuesta'); SPR.disable(); }
-      if (left === 0 || !SPR.ok || now - t0 > 45000) { $('loading').hidden = true; prefetchArea(cx, cy, 30, 3); done(); }
+      if (left === 0 || !SPR.ok || now - t0 > 60000) { $('loading').hidden = true; prefetchArea(cx, cy, 26, 2); done(); }
       else setTimeout(step, 80);
     };
     step();
@@ -151,8 +157,43 @@ function onMe(m) {
   if (!wasAlive && m.al) { S.visDirty = true; }
 }
 
+// interpolación: se dibuja a los demás 100 ms "en el pasado" entre dos instantáneas reales
+const INTERP_DELAY = 100;
+function pushSample(e, t, x, y, a, st) {
+  const b = e.buf || (e.buf = []);
+  const last = b[b.length - 1];
+  if (last && (t <= last.t)) return;
+  if (last && Math.hypot(x - last.x, y - last.y) > 4) b.length = 0;   // teletransporte: sin interpolar
+  b.push({ t, x, y, a, st });
+  if (b.length > 12) b.shift();
+}
+function sampleAt(e, rt) {
+  const b = e.buf;
+  if (!b || !b.length) return null;
+  if (rt <= b[0].t) return b[0];
+  for (let k = b.length - 1; k > 0; k--) {
+    const s0 = b[k - 1], s1 = b[k];
+    if (rt >= s0.t && rt <= s1.t) {
+      const f = (rt - s0.t) / ((s1.t - s0.t) || 1);
+      const da = ((s1.a - s0.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      return { x: s0.x + (s1.x - s0.x) * f, y: s0.y + (s1.y - s0.y) * f, a: s0.a + da * f, st: s0.st };
+    }
+  }
+  // por delante de la última muestra: extrapolar un poco con la última velocidad
+  const s1 = b[b.length - 1], s0 = b[b.length - 2];
+  if (!s0) return s1;
+  const ex = Math.min(rt - s1.t, 120) / ((s1.t - s0.t) || 50);
+  return { x: s1.x + (s1.x - s0.x) * ex, y: s1.y + (s1.y - s0.y) * ex, a: s1.a, st: s1.st };
+}
 function onSnap(m) {
   S.time = m.tm;
+  if (m.ts !== undefined) {
+    const off = performance.now() - m.ts;
+    if (S.clockOff === undefined || off < S.clockOff) S.clockOff = off;
+    else S.clockOff += (off - S.clockOff) * 0.02;
+    S.svT = m.ts;
+  }
+  const ts = m.ts !== undefined ? m.ts : performance.now();
   Object.assign(S.world, m.w);
   if (!m.w.heli) S.world.heli = null;
   S.fires = m.f || [];
@@ -166,7 +207,8 @@ function onSnap(m) {
     p.hp = hp; p.alive = al; p.sleeping = !!(fl & 2); p.fl = !!(fl & 4); p.on = true;
     if (id !== S.myId) {
       p.gx = x; p.gy = y; p.ga = ang; p.m = mv;
-      if (p.rx === undefined || Math.hypot(p.rx - x, p.ry - y) > 4) { p.rx = x; p.ry = y; p.ra = ang; }
+      pushSample(p, ts, x, y, ang);
+      if (p.rx === undefined) { p.rx = x; p.ry = y; p.ra = ang; }
     }
     seenP.add(id);
   }
@@ -176,9 +218,8 @@ function onSnap(m) {
     const [id, x, y, d, st, ty, v] = a;
     let z = S.zombies.get(id);
     if (!z) { z = { id, rx: x, ry: y, rd: d, walk: Math.random() * 6, v, ty, atk: 0, flash: 0, st, stT: 1, spd: 0 }; S.zombies.set(id, z); }
-    if (z.st !== st) { z.stT = 0; if (st === 6 && z.st !== 6 && z.fallF === undefined) z.fallF = Math.random() < 0.5; if (st !== 6 && st !== 7) z.fallF = undefined; }
-    z.gx = x; z.gy = y; z.gd = d; z.st = st; z.ty = ty;
-    if (Math.hypot(z.rx - x, z.ry - y) > 3) { z.rx = x; z.ry = y; }
+    z.gx = x; z.gy = y; z.gd = d; z.ty = ty;
+    pushSample(z, ts, x, y, d, st);
     seenZ.add(id);
   }
   for (const id of [...S.zombies.keys()]) if (!seenZ.has(id)) S.zombies.delete(id);
@@ -551,19 +592,28 @@ function update(dt, now) {
     if (K.KeyA || K.ArrowLeft) { mx -= 1; my += 1; }
     if (K.KeyD || K.ArrowRight) { mx += 1; my -= 1; }
     const l = Math.hypot(mx, my);
+    const run = K.Shift && (me.st || 0) > 3;
+    let tvx = 0, tvy = 0;
     if (l > 0) {
-      mx /= l; my /= l; moving = true;
-      const run = K.Shift && (me.st || 0) > 3;
+      mx /= l; my /= l;
       let sp = run ? 4.5 : (S.sneak ? 1.2 : 2.0);
       sp *= me.spd || 1;
       const ti = Math.floor(S.py) * S.W + Math.floor(S.px), to = S.obj[ti];
       if (to === S.objId.window_broken) sp *= 0.4;           // trepando por la ventana
       else if (S.objs[to] && S.objs[to].sl) sp *= 0.5;
-      const step = Math.min(sp * dt, 0.2);
-      const ox = S.px, oy = S.py;
-      const nx = S.px + mx * step; if (!blockedAt(nx, S.py)) S.px = nx;
-      const ny = S.py + my * step; if (!blockedAt(S.px, ny)) S.py = ny;
+      tvx = mx * sp; tvy = my * sp;
       S.mv = run ? 2 : (S.sneak ? 3 : 1);
+    }
+    // aceleración y frenado suaves (unos 0,12 s), sin arrancar ni parar en seco
+    const ka = Math.min(1, dt * (l > 0 ? 11 : 16));
+    S.vx = (S.vx || 0) + (tvx - (S.vx || 0)) * ka; S.vy = (S.vy || 0) + (tvy - (S.vy || 0)) * ka;
+    if (Math.hypot(S.vx, S.vy) > 0.04) {
+      moving = true;
+      const ox = S.px, oy = S.py;
+      const sx = Math.max(-0.2, Math.min(0.2, S.vx * dt)), sy = Math.max(-0.2, Math.min(0.2, S.vy * dt));
+      const nx = S.px + sx; if (!blockedAt(nx, S.py)) S.px = nx; else S.vx = 0;
+      const ny = S.py + sy; if (!blockedAt(S.px, ny)) S.py = ny; else S.vy = 0;
+      if (l === 0) S.mv = S.sneak ? 3 : 1;
       // las piernas avanzan exactamente lo que avanza el cuerpo (sin resbalar ni temblar)
       const moved = Math.hypot(S.px - ox, S.py - oy);
       S.walk += moved;
@@ -573,6 +623,7 @@ function update(dt, now) {
       if (stepT <= 0) { stepT = run ? 0.3 : (S.sneak ? 0.6 : 0.42); AU.play('step', S.sneak ? 0.2 : (run ? 0.6 : 0.4)); }
     }
   }
+  else { S.vx = 0; S.vy = 0; }
   if (!moving) { S.mv = S.sneak ? 3 : 0; S.moveSpd = 0; }
 
   // apuntar
@@ -632,11 +683,12 @@ function update(dt, now) {
     if (mine.aimT > 0) mine.aimT -= dt;
     if (mine.w !== (S.eq.w ? S.eq.w.id : undefined)) { mine.w = S.eq.w ? S.eq.w.id : undefined; prewarmLook(playerLook(mine), mine.w, 2); }
   }
+  const rt = performance.now() - (S.clockOff || 0) - INTERP_DELAY;
   for (const p of S.players.values()) {
     if (p.id === S.myId || p.gx === undefined) continue;
-    const ox = p.rx, oy = p.ry, kk = Math.min(1, dt * 12);
-    p.rx += (p.gx - p.rx) * kk; p.ry += (p.gy - p.ry) * kk;
-    let da = ((p.ga - p.ra + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.ra += da * kk;
+    const ox = p.rx, oy = p.ry;
+    const smp = sampleAt(p, rt);
+    if (smp) { p.rx = smp.x; p.ry = smp.y; const da = ((smp.a - p.ra + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.ra += da * Math.min(1, dt * 18); }
     const md = Math.hypot(p.rx - ox, p.ry - oy);
     p.walk += md; p.spd = (p.spd || 0) * 0.85 + (md / dt) * 0.15;
     if (p.swing > 0) p.swing -= dt;
@@ -646,9 +698,19 @@ function update(dt, now) {
   }
   // zombis
   for (const z of S.zombies.values()) {
-    const ox = z.rx, oy = z.ry, kk = Math.min(1, dt * 9);
-    z.rx += (z.gx - z.rx) * kk; z.ry += (z.gy - z.ry) * kk;
-    let da = ((z.gd - z.rd + Math.PI * 3) % (Math.PI * 2)) - Math.PI; z.rd += da * Math.min(1, dt * 8);
+    const ox = z.rx, oy = z.ry;
+    const smp = sampleAt(z, rt);
+    if (smp) {
+      z.rx = smp.x; z.ry = smp.y;
+      const da = ((smp.a - z.rd + Math.PI * 3) % (Math.PI * 2)) - Math.PI; z.rd += da * Math.min(1, dt * 12);
+      // el estado también llega con el retardo, para que coincida con la posición dibujada
+      if (smp.st !== undefined && smp.st !== z.st) {
+        z.stT = 0;
+        if (smp.st === 6 && z.fallF === undefined) z.fallF = Math.random() < 0.5;
+        if (smp.st !== 6 && smp.st !== 7 && z.st !== 8) z.fallF = undefined;
+        z.st = smp.st;
+      }
+    }
     const md = Math.hypot(z.rx - ox, z.ry - oy);
     z.walk += md; z.spd = (z.spd || 0) * 0.85 + (md / dt) * 0.15; z.stT = (z.stT || 0) + dt;
     if (z.atk > 0) z.atk -= dt;
@@ -732,7 +794,7 @@ addEventListener('beforeunload', (e) => { saveExplored(); });
 
 window.addEventListener('load', () => {
   S.cv = document.getElementById('cv');
-  S.g = S.cv.getContext('2d', { alpha: false });
+  S.g = S.cv.getContext('2d', { alpha: false, desynchronized: true });
   try { const z = parseFloat(localStorage.getItem('ur_zoom2')); if (z >= 1 && z <= 3) S.zoom = z; } catch (e) { }
   setupCanvasInput();
   UI.initMenu();

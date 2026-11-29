@@ -266,8 +266,9 @@ func main() {
 
 	url := fmt.Sprintf("http://localhost:%d", *port)
 	banner(*port)
+	var winClosed chan struct{}
 	if !*noBrowser {
-		openBrowser(url)
+		winClosed = openBrowser(url)
 	}
 
 	// cierre: señal del sistema, botón "salir" o inactividad
@@ -282,6 +283,20 @@ loop:
 			break loop
 		case <-quitCh:
 			break loop
+		case <-winClosed:
+			// el jugador cerró la ventana del juego: si nadie más está conectado, se guarda y se sale
+			winClosed = nil
+			time.Sleep(3 * time.Second)
+			g.mu.Lock()
+			n := len(g.clients)
+			g.mu.Unlock()
+			if n == 0 && !*dedicated {
+				log.Printf("Ventana del juego cerrada: guardando y cerrando.")
+				break loop
+			}
+			if n > 0 {
+				log.Printf("Ventana cerrada, pero hay %d jugador(es) conectado(s): el servidor sigue abierto.", n)
+			}
 		case <-tk.C:
 			if *dedicated {
 				continue

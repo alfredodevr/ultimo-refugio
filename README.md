@@ -21,14 +21,23 @@ ejecutable mediante «Unirse a otra partida».
 
 ## Qué tiene
 
-- Gráficos 3D prerenderizados de aspecto realista: iluminación con oclusión
-  ambiental y relieve, personajes con anatomía y ropa detallada (los zombis visten
-  según dónde estaban: policías, médicos, bomberos, obreros, granjeros…), marcha
-  sin deslizamientos y una animación distinta para cada tipo de arma (puños,
-  cuchillo, machete, contundentes, bate, hacha, mazo, katana, lanza, motosierra,
-  pistola, revólver, escopetas, rifle de cerrojo, fusil, subfusil, ballesta y
-  lanzamientos), además de recarga, empujones, pisotones, tambaleo, derribos,
-  caídas y muertes.
+- Gráficos 3D prerenderizados de aspecto realista: motor propio de trazado de rayos
+  con iluminación suave, oclusión ambiental, relieve y antialiasing; personajes
+  modelados con anatomía (torso, manos con dedos, cuello, calzado), ropa con
+  costuras, bolsillos, cuellos, puños y cordones, pelo con mechones, sangre seca y
+  fresca en manchas; los zombis visten según dónde estaban (policías, médicos,
+  bomberos, obreros, granjeros…). Marcha sin deslizamientos y una animación
+  distinta para cada tipo de arma (puños, cuchillo, machete, contundentes, bate,
+  hacha, mazo, katana, lanza, motosierra, pistola, revólver, escopetas, rifle de
+  cerrojo, fusil, subfusil, ballesta y lanzamientos), además de recarga,
+  empujones, pisotones, tambaleo, derribos, caídas y muertes.
+- Árboles con ramas de verdad y copas de cientos de racimos de hojas (también
+  otoñales y secos), pinos por capas de ramas caídas, matorrales secos.
+- Fluidez: 20 actualizaciones por segundo con interpolación en el cliente,
+  suelo pre-dibujado por trozos, arranque y frenado suaves, y sprites generados en
+  paralelo (todos los núcleos) que se guardan en disco para cargar al instante.
+- Ventana de juego propia (motor Chromium de Edge/Chrome en modo aplicación,
+  perfil dedicado y GPU forzada); al cerrarla se guarda y se sale.
 - Ventanas rotas: se cruzan trepando; los zombis las pasan arrastrándose, caen
   de bruces al otro lado y tardan en levantarse.
 - Escenario con texturas en relieve (césped que invade aceras y caminos,
@@ -36,7 +45,6 @@ ejecutable mediante «Unirse a otra partida».
   sueltos (matas, flores, hojas, piedras, basura), cuadros, cortinas y persianas,
   bajantes, chimeneas, coches abandonados con polvo y óxido, sombras del sol,
   luz suave y mucha sangre: chorros, manchas y charcos que se quedan en el suelo.
-- Los gráficos se generan en paralelo (Web Workers) usando todos los núcleos.
 
 - Mundo generado al azar de 240×240 casillas: pueblo con 32 casas, supermercado,
   hospital, comisaría, bomberos, ferretería, farmacia, restaurante, bar, tienda de

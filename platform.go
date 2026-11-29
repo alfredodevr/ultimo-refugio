@@ -16,42 +16,88 @@ import (
 
 func lower(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// openBrowser abre el juego. Si hay Edge o Chrome, usa una ventana tipo
-// aplicación (sin barra de direcciones); si no, el navegador por defecto.
-func openBrowser(url string) {
-	defer func() { recover() }()
+// appArgs: ventana de juego dedicada (Chromium en modo aplicación): perfil propio (sin
+// extensiones ni pestañas del usuario), GPU forzada y sin frenar el juego en segundo plano.
+func appArgs(url string) []string {
+	prof := filepath.Join(os.TempDir(), "UltimoRefugio-ventana")
+	if dir, err := os.UserConfigDir(); err == nil {
+		prof = filepath.Join(dir, "UltimoRefugio", "ventana")
+	}
+	os.MkdirAll(prof, 0o755)
+	return []string{
+		"--app=" + url, "--user-data-dir=" + prof, "--start-maximized", "--window-size=1600,900",
+		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
+		"--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--enable-zero-copy",
+		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+		"--autoplay-policy=no-user-gesture-required", "--disable-features=Translate,TranslateUI,HardwareMediaKeyHandling",
+	}
+}
+
+// browserCandidates: navegadores basados en Chromium que pueden abrir la ventana de juego
+func browserCandidates() []string {
+	var c []string
 	switch runtime.GOOS {
 	case "windows":
-		var cands []string
 		for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LocalAppData")} {
 			if base == "" {
 				continue
 			}
-			cands = append(cands,
+			c = append(c,
 				filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
 				filepath.Join(base, "Google", "Chrome", "Application", "chrome.exe"),
 				filepath.Join(base, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"))
 		}
-		for _, c := range cands {
-			if _, err := os.Stat(c); err == nil {
-				if exec.Command(c, "--app="+url, "--window-size=1400,860").Start() == nil {
-					return
-				}
+	case "darwin":
+		home, _ := os.UserHomeDir()
+		for _, base := range []string{"/Applications", filepath.Join(home, "Applications")} {
+			c = append(c,
+				filepath.Join(base, "Google Chrome.app", "Contents", "MacOS", "Google Chrome"),
+				filepath.Join(base, "Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge"),
+				filepath.Join(base, "Brave Browser.app", "Contents", "MacOS", "Brave Browser"),
+				filepath.Join(base, "Chromium.app", "Contents", "MacOS", "Chromium"))
+		}
+	default:
+		for _, n := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"} {
+			if p, err := exec.LookPath(n); err == nil {
+				c = append(c, p)
 			}
 		}
+	}
+	return c
+}
+
+// openBrowser abre el juego en su propia ventana. Devuelve un canal que se cierra cuando
+// el jugador cierra esa ventana (nil si se abrió el navegador por defecto y no se puede saber).
+func openBrowser(url string) (closed chan struct{}) {
+	defer func() { recover() }()
+	for _, c := range browserCandidates() {
+		if _, err := os.Stat(c); err != nil {
+			continue
+		}
+		cmd := exec.Command(c, appArgs(url)...)
+		if cmd.Start() != nil {
+			continue
+		}
+		ch := make(chan struct{})
+		t0 := time.Now()
+		go func() {
+			cmd.Wait()
+			// si el proceso termina enseguida es que se pasó a una ventana ya abierta: no cuenta como cierre
+			if time.Since(t0) > 4*time.Second {
+				close(ch)
+			}
+		}()
+		return ch
+	}
+	switch runtime.GOOS {
+	case "windows":
 		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 	case "darwin":
-		for _, app := range []string{"Google Chrome", "Microsoft Edge", "Brave Browser"} {
-			if _, err := os.Stat("/Applications/" + app + ".app"); err == nil {
-				if exec.Command("open", "-na", app, "--args", "--app="+url, "--window-size=1400,860").Start() == nil {
-					return
-				}
-			}
-		}
 		exec.Command("open", url).Start()
 	default:
 		exec.Command("xdg-open", url).Start()
 	}
+	return nil
 }
 
 // --- UPnP: abrir el puerto en el router (solo cuando el anfitrión lo pide) ----

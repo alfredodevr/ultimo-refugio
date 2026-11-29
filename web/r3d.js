@@ -93,6 +93,13 @@ const R3 = (() => {
     poly(planes, bb, m) { return this._add({ t: 5, pl: planes.map((q) => { const l = Math.hypot(q[0], q[1], q[2]); return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; }), bb, m }); }
     // cono redondeado (extremidades): radio ra en a, rb en b; ref = vector de referencia para las texturas
     rc(a, b, ra, rb, m, ref) { return this._add({ t: 6, a, b, ra, rb, m, ref }); }
+    // caja redondeada (y opcionalmente estrechada hacia +w): torsos, caderas, manos, calzado
+    // c centro; u, v, w ejes; hu, hv, hw semiejes; r radio del redondeo; tu, tv estrechamiento (tamaño en +w = h * (1 + t))
+    rbox(c, u, v, w, hu, hv, hw, r, m, tu = 0, tv = 0) {
+      u = norm3(u); w = norm3(w); v = norm3(cross(w, u));
+      u = norm3(cross(v, w));
+      return this._add({ t: 7, c, u, v, w, h: [hu, hv, hw], r: Math.min(r, hu, hv, hw), tu, tv, m });
+    }
     seg(a, b, r1, r2, m) {
       const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]) || 0.001;
       const [u, v, w] = basis(d);
@@ -106,6 +113,18 @@ const R3 = (() => {
     if (p.t === 5) {
       const b = p.bb; cx = (b[0] + b[3]) / 2; cy = (b[1] + b[4]) / 2; cz = (b[2] + b[5]) / 2; ex = (b[3] - b[0]) / 2; ey = (b[4] - b[1]) / 2; ez = (b[5] - b[2]) / 2;
       p.dn = p.pl.map((q) => q[0] * RX + q[1] * RY + q[2] * RZ);
+    } else if (p.t === 7) {
+      const u = p.u, v = p.v, w = p.w, [a0, b0, c] = p.h;
+      const a = a0 * (1 + Math.abs(p.tu)), b = b0 * (1 + Math.abs(p.tv));
+      p.e = [a, b, c];
+      ex = Math.abs(u[0]) * a + Math.abs(v[0]) * b + Math.abs(w[0]) * c;
+      ey = Math.abs(u[1]) * a + Math.abs(v[1]) * b + Math.abs(w[1]) * c;
+      ez = Math.abs(u[2]) * a + Math.abs(v[2]) * b + Math.abs(w[2]) * c;
+      [cx, cy, cz] = p.c;
+      p.du = RX * u[0] + RY * u[1] + RZ * u[2];
+      p.dv = RX * v[0] + RY * v[1] + RZ * v[2];
+      p.dw = RX * w[0] + RY * w[1] + RZ * w[2];
+      p.k = 0.85 / (1 + Math.abs(a0 * p.tu / c) + Math.abs(b0 * p.tv / c));
     } else if (p.t === 1 || p.t === 2) {
       const u = p.u, v = p.v, w = p.w, [a, b, c] = p.h;
       ex = Math.abs(u[0]) * a + Math.abs(v[0]) * b + Math.abs(w[0]) * c;
@@ -305,7 +324,43 @@ const R3 = (() => {
     HNX = (ox + RX * best - e[0]) / r; HNY = (oy + RY * best - e[1]) / r; HNZ = (oz + RZ * best - e[2]) / r;
     return true;
   }
-  const HIT = [null, hitBox, hitEll, hitCap, hitCyl, hitPoly, hitRC];
+  // caja redondeada y estrechada: distancia con signo y avance por esferas
+  function sdRB(p, a, b, c) {
+    const s = c / p.h[2], r = p.r;
+    const qu = Math.abs(a) - p.h[0] * (1 + p.tu * s) + r, qv = Math.abs(b) - p.h[1] * (1 + p.tv * s) + r, qw = Math.abs(c) - p.h[2] + r;
+    const mu = qu > 0 ? qu : 0, mb = qv > 0 ? qv : 0, mw = qw > 0 ? qw : 0;
+    const mx = qu > qv ? (qu > qw ? qu : qw) : (qv > qw ? qv : qw);
+    return Math.sqrt(mu * mu + mb * mb + mw * mw) + (mx < 0 ? mx : 0) - r;
+  }
+  function hitRBox(p, ox, oy, oz) {
+    const qx = ox - p.c[0], qy = oy - p.c[1], qz = oz - p.c[2];
+    const u = p.u, v = p.v, w = p.w, e = p.e;
+    const o0 = qx * u[0] + qy * u[1] + qz * u[2], o1 = qx * v[0] + qy * v[1] + qz * v[2], o2 = qx * w[0] + qy * w[1] + qz * w[2];
+    const d0 = p.du, d1 = p.dv, d2 = p.dw;
+    let tn = -1e9, tf = 1e9;
+    if (Math.abs(d0) < 1e-9) { if (Math.abs(o0) > e[0]) return false; } else { let t1 = (-e[0] - o0) / d0, t2 = (e[0] - o0) / d0; if (t1 > t2) { const k = t1; t1 = t2; t2 = k; } if (t1 > tn) tn = t1; if (t2 < tf) tf = t2; }
+    if (Math.abs(d1) < 1e-9) { if (Math.abs(o1) > e[1]) return false; } else { let t1 = (-e[1] - o1) / d1, t2 = (e[1] - o1) / d1; if (t1 > t2) { const k = t1; t1 = t2; t2 = k; } if (t1 > tn) tn = t1; if (t2 < tf) tf = t2; }
+    if (Math.abs(d2) < 1e-9) { if (Math.abs(o2) > e[2]) return false; } else { let t1 = (-e[2] - o2) / d2, t2 = (e[2] - o2) / d2; if (t1 > t2) { const k = t1; t1 = t2; t2 = k; } if (t1 > tn) tn = t1; if (t2 < tf) tf = t2; }
+    if (tn > tf || tf < 0) return false;
+    let t = tn > 0 ? tn : 0;
+    const k = p.k;
+    for (let i = 0; i < 72; i++) {
+      const a = o0 + d0 * t, b = o1 + d1 * t, c = o2 + d2 * t;
+      const d = sdRB(p, a, b, c);
+      if (d < 0.0005) {
+        const h = 0.0012;
+        const gx = sdRB(p, a + h, b, c) - sdRB(p, a - h, b, c), gy = sdRB(p, a, b + h, c) - sdRB(p, a, b - h, c), gz = sdRB(p, a, b, c + h) - sdRB(p, a, b, c - h);
+        const nx = gx * u[0] + gy * v[0] + gz * w[0], ny = gx * u[1] + gy * v[1] + gz * w[1], nz = gx * u[2] + gy * v[2] + gz * w[2];
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        HS = t; HNX = nx / nl; HNY = ny / nl; HNZ = nz / nl;
+        return true;
+      }
+      t += d * k;
+      if (t > tf) return false;
+    }
+    return false;
+  }
+  const HIT = [null, hitBox, hitEll, hitCap, hitCyl, hitPoly, hitRC, hitRBox];
 
   // coordenadas locales de un punto del mundo para la primitiva (texturas estables al animar)
   const LOC = [0, 0, 0];
@@ -313,6 +368,7 @@ const R3 = (() => {
     switch (p.t) {
       case 1: { const qx = x - p.c[0], qy = y - p.c[1], qz = z - p.c[2]; LOC[0] = qx * p.u[0] + qy * p.u[1] + qz * p.u[2]; LOC[1] = qx * p.v[0] + qy * p.v[1] + qz * p.v[2]; LOC[2] = qx * p.w[0] + qy * p.w[1] + qz * p.w[2]; break; }
       case 2: { const qx = x - p.c[0], qy = y - p.c[1], qz = z - p.c[2]; LOC[0] = (qx * p.u[0] + qy * p.u[1] + qz * p.u[2]) / p.h[0]; LOC[1] = (qx * p.v[0] + qy * p.v[1] + qz * p.v[2]) / p.h[1]; LOC[2] = (qx * p.w[0] + qy * p.w[1] + qz * p.w[2]) / p.h[2]; break; }
+      case 7: { const qx = x - p.c[0], qy = y - p.c[1], qz = z - p.c[2]; LOC[0] = (qx * p.u[0] + qy * p.u[1] + qz * p.u[2]) * 8; LOC[1] = (qx * p.v[0] + qy * p.v[1] + qz * p.v[2]) * 8; LOC[2] = (qx * p.w[0] + qy * p.w[1] + qz * p.w[2]) * 8; break; }
       case 3: case 4: case 6: {
         const qx = x - p.a[0], qy = y - p.a[1], qz = z - p.a[2];
         const hh = (qx * p.ba[0] + qy * p.ba[1] + qz * p.ba[2]) / p.baba;
@@ -377,15 +433,23 @@ const R3 = (() => {
   };
 
   // ------------------------------------------------------------ sombreado de materiales
-  const OC = [0, 0, 0, 1, 0, 16];   // r g b a spec shin (albedo sRGB)
+  const OC = [0, 0, 0, 1, 0, 16, 0];   // r g b a spec shin envoltura (albedo sRGB)
+  // luz envolvente (dispersión bajo la superficie): piel y telas no pasan a la sombra de golpe
+  const WRAP = { skin: 0.45, jaw: 0.45, cloth: 0.3, fabric: 0.25, hair: 0.3, leaves: 0.35, leather: 0.15 };
   const BLOOD = [0.36, 0.02, 0.02];
+  // sangre: manchas grandes de borde irregular, mezcla de sangre seca (parda) y fresca, con salpicaduras alrededor
   function addBlood(m, l0, l1, l2, r, g, b, bias) {
-    const bl = vn3(l0 * 4 + m.seed * 3, l1 * 4 + 5, l2 * 4 + m.seed) + (bias || 0);
-    if (bl > 1 - m.bl) {
-      const k = Math.min(1, (bl - (1 - m.bl)) * 6), dk = 0.55 + 0.45 * vn3(l0 * 20, l1 * 20, l2 * 20);
-      return [r + (BLOOD[0] * dk - r) * k, g + (BLOOD[1] - g) * k, b + (BLOOD[2] - b) * k, k];
-    }
-    return null;
+    const big = vn3(l0 * 1.5 + m.seed * 3, l1 * 1.5 + 5, l2 * 1.1 + m.seed);
+    const edge = vn3(l0 * 7 + 11, l1 * 7, l2 * 5);
+    const th = 1 - m.bl;
+    let bl = big * 0.78 + edge * 0.22 + (bias || 0);
+    // gotas sueltas cerca de las manchas
+    if (bl < th && bl > th - 0.12 && vn3(l0 * 26 + 3, l1 * 26, l2 * 26) > 0.82) bl = th + 0.05;
+    if (bl <= th) return null;
+    const k = Math.min(1, (bl - th) * 7);
+    const dry = vn3(l0 * 2.4 + 7, l1 * 2.4, l2 * 2.4), dk = 0.72 + 0.28 * vn3(l0 * 16, l1 * 16, l2 * 16);
+    const br = (0.36 - 0.1 * dry) * dk, bg = (0.03 + 0.05 * dry) * dk, bb = (0.025 + 0.025 * dry) * dk;
+    return [r + (br - r) * k, g + (bg - g) * k, b + (bb - b) * k, k * (1 - 0.6 * dry)];
   }
   function shadeMat(m, wx, wy, wz, nx, ny, nz, p) {
     const c = m.c;
@@ -553,7 +617,7 @@ const R3 = (() => {
         if (m.dirt) f *= 1 - m.dirt * Math.max(0, vn3(ua * 2, ub * 2, uc * 2) - 0.4);
         if (m.bl) { const o = addBlood(m, l0, isRC ? l1 / 3 : l1, l2, r, g, b); if (o) { [r, g, b] = o; sp = 0.3 * o[3]; sh = 30; } }
         m._len = p.len;
-        if (isRC) bumpL(HF.foldsRC, m, 1.3); else bumpL(HF.folds, m, 1.6);
+        if (isRC) bumpL(HF.foldsRC, m, 0.9); else bumpL(HF.folds, m, 1.0);
         break;
       }
       case 'jaw': {
@@ -570,7 +634,16 @@ const R3 = (() => {
         if (m.bl) { const o = addBlood(m, f0, s0, u0, r, g, b, u0 > 0.2 && f0 > 0.4 ? 0.35 : 0); if (o) { [r, g, b] = o; sp = Math.max(sp, 0.45 * o[3]); sh = 35; } }
         break;
       }
-      case 'hair': { const L = toLocal(p, wx, wy, wz); f = 0.72 + 0.4 * vn3(L[0] * 30, L[1] * 30, L[2] * 4); bumpW(HF.fine, m, 1.2); sp = 0.22; sh = 24; break; }
+      case 'hair': {
+        // mechones: ruido estirado en el sentido del pelo, con huecos oscuros y brillo amplio
+        const L = toLocal(p, wx, wy, wz);
+        const st = vn3(L[0] * 34, L[1] * 34, L[2] * 3), cl = vn3(L[0] * 7 + 3, L[1] * 7, L[2] * 2);
+        f = 0.58 + 0.62 * st * (0.7 + 0.4 * cl);
+        if (st < 0.25) f *= 0.75;
+        bumpW(HF.fine, m, 1.6);
+        sp = 0.3 * (0.6 + 0.6 * st); sh = 16;
+        break;
+      }
       case 'head': { const L = toLocal(p, wx, wy, wz); return shadeHead(m, nx, ny, nz, L[0], L[1], L[2]); }
       case 'multi': {
         const sm = nz > 0.6 ? m.top : (Math.abs(nx) >= Math.abs(ny) ? m.px : m.py);
@@ -614,7 +687,7 @@ const R3 = (() => {
         break;
       }
     }
-    OC[0] = r * f; OC[1] = g * f; OC[2] = b * f; OC[3] = a; OC[4] = sp; OC[5] = sh;
+    OC[0] = r * f; OC[1] = g * f; OC[2] = b * f; OC[3] = a; OC[4] = sp; OC[5] = sh; OC[6] = WRAP[m.k] || 0;
     return OC;
   }
 
@@ -647,7 +720,7 @@ const R3 = (() => {
       const bl = vn3(f0 * 4 + m.seed, s0 * 4, u0 * 4 + 3) + (u0 < -0.25 && f0 > 0.4 ? 0.3 : 0);
       if (bl > 1 - m.bl) { const k = Math.min(1, (bl - (1 - m.bl)) * 5); r += (BLOOD[0] - r) * k; g += (BLOOD[1] - g) * k; b += (BLOOD[2] - b) * k; sp = 0.45; sh = 35; }
     }
-    OC[0] = r * f; OC[1] = g * f; OC[2] = b * f; OC[3] = 1; OC[4] = sp; OC[5] = sh;
+    OC[0] = r * f; OC[1] = g * f; OC[2] = b * f; OC[3] = 1; OC[4] = sp; OC[5] = sh; OC[6] = 0.45;
     return OC;
   }
 
@@ -661,7 +734,55 @@ const R3 = (() => {
   const AOS = [];
   for (let k = 0; k < 12; k++) { const a = k * 2.39996, r = Math.sqrt((k + 0.5) / 12); AOS.push([Math.cos(a) * r, Math.sin(a) * r]); }
 
-  // opts: { scale, outline, inner, ssao, ao, rim, amb, key, pad, minZ }
+  // sombreado completo de un punto visto → SHO (r, g, b, a en sRGB 0..1)
+  const SHO = [0, 0, 0, 0];
+  const SOPT = { aoOn: true, rim: 0, amb: 1, key: 1, ssao: true, lx: LX, ly: LY, lz: LZ, hx: HX, hy: HY, hz: HZ };
+  // luz principal opcional por sprite (los personajes la reciben más de lado para que se lea su volumen)
+  function setLight(L) {
+    let lx = LX, ly = LY, lz = LZ;
+    if (L) { const l = Math.hypot(L[0], L[1], L[2]); lx = L[0] / l; ly = L[1] / l; lz = L[2] / l; }
+    let hx = lx + VX, hy = ly + VY, hz = lz + VZ; const h = Math.hypot(hx, hy, hz);
+    SOPT.lx = lx; SOPT.ly = ly; SOPT.lz = lz; SOPT.hx = hx / h; SOPT.hy = hy / h; SOPT.hz = hz / h;
+  }
+  // muestras: [0..1] junto al centro (píxel cubierto); [2..4] para el borde exterior
+  const AAS = [-0.28, 0.22, 0.28, -0.22, -0.25, -0.25, 0.3, 0.05, -0.05, 0.3];
+  const CAND = new Int32Array(9);
+  function shadePt(prims, pid, t, nx, ny, nz, aa, bb, aoS) {
+    const kzz = KZ * ZT;
+    const wx = (aa + bb + kzz) / 2 + RX * t, wy = (bb + kzz - aa) / 2 + RY * t, wz = ZT + RZ * t;
+    const p = prims[pid];
+    CP = p; CWX = wx; CWY = wy; CWZ = wz; CNX = nx; CNY = ny; CNZ = nz; BNX = BNY = BNZ = 0;
+    const o = shadeMat(p.m, wx, wy, wz, nx, ny, nz, p);
+    if (BNX || BNY || BNZ) {
+      nx += BNX; ny += BNY; nz += BNZ;
+      const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    }
+    let r = o[0], g = o[1], b = o[2];
+    if (o[4] >= 0) {
+      // espacio lineal (gamma 2)
+      r *= r; g *= g; b *= b;
+      const ndl = nx * SOPT.lx + ny * SOPT.ly + nz * SOPT.lz;
+      const key = Math.max(0, ndl) * SOPT.key;
+      const hk = 0.5 + 0.5 * nz, ambK = SOPT.amb;
+      let ar = (GND[0] + (SKY[0] - GND[0]) * hk) * ambK, ag = (GND[1] + (SKY[1] - GND[1]) * hk) * ambK, ab = (GND[2] + (SKY[2] - GND[2]) * hk) * ambK;
+      const fd = Math.max(0, nx * FX + ny * FY + nz * FZ);
+      ar += FILL[0] * fd; ag += FILL[1] * fd; ab += FILL[2] * fd;
+      let ao = SOPT.ssao ? aoS : 1;
+      if (SOPT.aoOn && wz < 0.45) ao *= 0.62 + 0.84 * Math.max(0, wz);
+      const ks = 0.55 + 0.45 * ao;
+      // envoltura suave de la luz (piel y tela no cortan en seco a la sombra)
+      const wrap = o[6] || 0;
+      const keyW = wrap ? Math.max(0, (ndl + wrap) / (1 + wrap)) * SOPT.key : key;
+      let lr = KEY[0] * keyW * ks + ar * ao, lg = KEY[1] * keyW * ks + ag * ao, lb = KEY[2] * keyW * ks + ab * ao;
+      r *= lr; g *= lg; b *= lb;
+      if (o[4] > 0 && ndl > 0) { const nh = nx * SOPT.hx + ny * SOPT.hy + nz * SOPT.hz; if (nh > 0) { const sp = Math.pow(nh, o[5]) * o[4] * 0.9 * ks; r += sp * KEY[0]; g += sp * KEY[1]; b += sp * KEY[2]; } }
+      if (SOPT.rim) { const nv = nx * VX + ny * VY + nz * VZ; const rr = Math.pow(1 - Math.max(0, nv), 3) * SOPT.rim * ao; r += rr * 0.7; g += rr * 0.78; b += rr * 0.9; }
+      r = Math.sqrt(r); g = Math.sqrt(g); b = Math.sqrt(b);
+    }
+    SHO[0] = r > 1 ? 1 : r; SHO[1] = g > 1 ? 1 : g; SHO[2] = b > 1 ? 1 : b; SHO[3] = o[3];
+  }
+
+  // opts: { scale, outline, inner, ssao, ao, rim, amb, key, pad, minZ, aa }
   function renderBuf(scene, opts = {}) {
     const S = opts.scale || SC;
     const prims = scene.p;
@@ -718,46 +839,74 @@ const R3 = (() => {
         }
       }
     }
-    // sombreado
+    // sombreado (centro de cada píxel)
     const P = new Uint8ClampedArray(N * 4);
-    const aoOn = opts.ao !== false, rim = opts.rim || 0, ambK = opts.amb ?? 1, keyK = opts.key ?? 1;
+    SOPT.aoOn = opts.ao !== false; SOPT.rim = opts.rim || 0; SOPT.amb = opts.amb ?? 1; SOPT.key = opts.key ?? 1; SOPT.ssao = ssao > 0;
+    setLight(opts.light);
     for (let py = 0; py < H; py++) {
       const bb = (py + 0.5 - ay) / s16;
       for (let px = 0; px < W; px++) {
         const i = py * W + px, pid = ID[i];
         if (pid < 0) continue;
-        const aa = (px + 0.5 - ax) / s32, t = D[i];
-        const wx = (aa + bb + kzz) / 2 + RX * t, wy = (bb + kzz - aa) / 2 + RY * t, wz = ZT + RZ * t;
-        let nx = NR[i * 3], ny = NR[i * 3 + 1], nz = NR[i * 3 + 2];
-        const p = prims[pid];
-        CP = p; CWX = wx; CWY = wy; CWZ = wz; CNX = nx; CNY = ny; CNZ = nz; BNX = BNY = BNZ = 0;
-        const o = shadeMat(p.m, wx, wy, wz, nx, ny, nz, p);
-        if (BNX || BNY || BNZ) {
-          nx += BNX; ny += BNY; nz += BNZ;
-          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        const aa = (px + 0.5 - ax) / s32;
+        shadePt(prims, pid, D[i], NR[i * 3], NR[i * 3 + 1], NR[i * 3 + 2], aa, bb, AO[i]);
+        const q = i * 4;
+        P[q] = SHO[0] * 255; P[q + 1] = SHO[1] * 255; P[q + 2] = SHO[2] * 255; P[q + 3] = SHO[3] * 255;
+      }
+    }
+    // antialiasing: los píxeles de borde (entre primitivas o con el fondo) se recalculan con 4 muestras
+    if (opts.aa !== false) {
+      const NP = prims.length, SB = new Float32Array(NP * 4);
+      for (let k = 0; k < NP; k++) { const sb = prims[k].sb; SB[k * 4] = sb[0] * S + ax; SB[k * 4 + 1] = sb[1] * S + ay; SB[k * 4 + 2] = sb[2] * S + ax; SB[k * 4 + 3] = sb[3] * S + ay; }
+      const minZ = opts.minZ, outer = [];
+      for (let py = 1; py < H - 1; py++) for (let px = 1; px < W - 1; px++) {
+        const i = py * W + px, id = ID[i];
+        if (id === ID[i - 1] && id === ID[i + 1] && id === ID[i - W] && id === ID[i + W]) continue;
+        // sólo bordes reales: contra el fondo o donde una pieza tapa a otra que está detrás
+        if (id >= 0) {
+          const d = D[i];
+          let real = false;
+          for (const j of [i - 1, i + 1, i - W, i + W]) { const o = ID[j]; if (o !== id && (o < 0 || Math.abs(D[j] - d) > 0.035)) { real = true; break; } }
+          if (!real) continue;
         }
-        let r = o[0], g = o[1], b = o[2];
-        if (o[4] >= 0) {
-          // espacio lineal (gamma 2)
-          r *= r; g *= g; b *= b;
-          const ndl = nx * LX + ny * LY + nz * LZ;
-          const key = Math.max(0, ndl) * keyK;
-          const hk = 0.5 + 0.5 * nz;
-          let ar = (GND[0] + (SKY[0] - GND[0]) * hk) * ambK, ag = (GND[1] + (SKY[1] - GND[1]) * hk) * ambK, ab = (GND[2] + (SKY[2] - GND[2]) * hk) * ambK;
-          const fd = Math.max(0, nx * FX + ny * FY + nz * FZ);
-          ar += FILL[0] * fd; ag += FILL[1] * fd; ab += FILL[2] * fd;
-          let ao = ssao > 0 ? AO[i] : 1;
-          if (aoOn && wz < 0.45) ao *= 0.62 + 0.84 * Math.max(0, wz);
-          const ks = 0.55 + 0.45 * ao;
-          let lr = KEY[0] * key * ks + ar * ao, lg = KEY[1] * key * ks + ag * ao, lb = KEY[2] * key * ks + ab * ao;
-          r *= lr; g *= lg; b *= lb;
-          if (o[4] > 0 && ndl > 0) { const nh = nx * HX + ny * HY + nz * HZ; if (nh > 0) { const s = Math.pow(nh, o[5]) * o[4] * 0.9 * ks; r += s * KEY[0]; g += s * KEY[1]; b += s * KEY[2]; } }
-          if (rim) { const nv = nx * VX + ny * VY + nz * VZ; const rr = Math.pow(1 - Math.max(0, nv), 3) * rim * ao; r += rr * 0.7; g += rr * 0.78; b += rr * 0.9; }
-          r = Math.sqrt(r); g = Math.sqrt(g); b = Math.sqrt(b);
+        let cr = 0, cg = 0, cb = 0, ca = 0;
+        const aoV = id >= 0 ? AO[i] : 1;
+        // candidatas: sólo las piezas que se ven en los 9 píxeles de alrededor
+        let nc = 0;
+        for (let oy2 = -W; oy2 <= W; oy2 += W) for (let ox2 = -1; ox2 <= 1; ox2++) {
+          const c = ID[i + oy2 + ox2];
+          if (c < 0) continue;
+          let dup = false; for (let q = 0; q < nc; q++) if (CAND[q] === c) { dup = true; break; }
+          if (!dup) CAND[nc++] = c;
+        }
+        // el centro ya está calculado: se reutiliza y se añaden dos muestras (tres en el borde exterior)
+        const q0 = i * 4;
+        if (id >= 0) { const al = P[q0 + 3] / 255; cr = P[q0] / 255 * al; cg = P[q0 + 1] / 255 * al; cb = P[q0 + 2] / 255 * al; ca = al; }
+        const k0 = id >= 0 ? 0 : 2, k1 = id >= 0 ? 2 : 5;
+        for (let k = k0; k < k1; k++) {
+          const sx = px + 0.5 + AAS[k * 2], sy = py + 0.5 + AAS[k * 2 + 1];
+          const aa = (sx - ax) / s32, bb = (sy - ay) / s16;
+          const ox = (aa + bb + kzz) / 2, oy = (bb + kzz - aa) / 2;
+          let best = 1e9, bp = -1, bx = 0, by = 0, bz = 0;
+          for (let q = 0; q < nc; q++) {
+            const pi = CAND[q], o4 = pi * 4;
+            if (sx < SB[o4] || sx > SB[o4 + 2] || sy < SB[o4 + 1] || sy > SB[o4 + 3]) continue;
+            const pp = prims[pi];
+            if (!HIT[pp.t](pp, ox, oy, ZT) || HS >= best) continue;
+            if (minZ !== undefined && ZT + RZ * HS < minZ) continue;
+            best = HS; bp = pi; bx = HNX; by = HNY; bz = HNZ;
+          }
+          if (bp < 0) continue;
+          shadePt(prims, bp, best, bx, by, bz, aa, bb, aoV);
+          const al = SHO[3];
+          cr += SHO[0] * al; cg += SHO[1] * al; cb += SHO[2] * al; ca += al;
         }
         const q = i * 4;
-        P[q] = r * 255; P[q + 1] = g * 255; P[q + 2] = b * 255; P[q + 3] = o[3] * 255;
+        if (ca <= 0) { P[q + 3] = 0; continue; }
+        P[q] = cr / ca * 255; P[q + 1] = cg / ca * 255; P[q + 2] = cb / ca * 255; P[q + 3] = ca / 3 * 255;
+        if (id < 0) outer.push(i);   // borde exterior con cobertura parcial
       }
+      for (const i of outer) ID[i] = -2;
     }
     // contornos suaves
     const ol = opts.outline ?? 0.35, inner = opts.inner ?? 0.5;
@@ -806,8 +955,8 @@ const R3 = (() => {
       const a = du * du + dv * dv + dw * dw, b = lu * du + lv * dv + lw * dw, c = lu * lu + lv * lv + lw * lw - 1;
       return b * b - a * c >= 0 && (-b + Math.sqrt(Math.max(0, b * b - a * c))) > 0;
     }
-    if (p.t === 1) {
-      const qx = ox - p.c[0], qy = oy - p.c[1], qz = oz - p.c[2], { u, v, w, h } = p;
+    if (p.t === 1 || p.t === 7) {
+      const qx = ox - p.c[0], qy = oy - p.c[1], qz = oz - p.c[2], { u, v, w } = p, h = p.e || p.h;
       const o = [qx * u[0] + qy * u[1] + qz * u[2], qx * v[0] + qy * v[1] + qz * v[2], qx * w[0] + qy * w[1] + qz * w[2]];
       const d = [SLX * u[0] + SLY * u[1] + SLZ * u[2], SLX * v[0] + SLY * v[1] + SLZ * v[2], SLX * w[0] + SLY * w[1] + SLZ * w[2]];
       let tn = -1e9, tf = 1e9;
@@ -837,7 +986,7 @@ const R3 = (() => {
     for (const p of prims) {
       let cx, cy, cz, ex, ey, ez;
       if (p.t === 5) { const b = p.bb; cx = (b[0] + b[3]) / 2; cy = (b[1] + b[4]) / 2; cz = (b[2] + b[5]) / 2; ex = (b[3] - b[0]) / 2; ey = (b[4] - b[1]) / 2; ez = (b[5] - b[2]) / 2; }
-      else if (p.t === 1 || p.t === 2) { [cx, cy, cz] = p.c; const { u, v, w, h } = p; ex = Math.abs(u[0]) * h[0] + Math.abs(v[0]) * h[1] + Math.abs(w[0]) * h[2]; ey = Math.abs(u[1]) * h[0] + Math.abs(v[1]) * h[1] + Math.abs(w[1]) * h[2]; ez = Math.abs(u[2]) * h[0] + Math.abs(v[2]) * h[1] + Math.abs(w[2]) * h[2]; }
+      else if (p.t === 1 || p.t === 2 || p.t === 7) { [cx, cy, cz] = p.c; const { u, v, w } = p, h = p.e || p.h; ex = Math.abs(u[0]) * h[0] + Math.abs(v[0]) * h[1] + Math.abs(w[0]) * h[2]; ey = Math.abs(u[1]) * h[0] + Math.abs(v[1]) * h[1] + Math.abs(w[1]) * h[2]; ez = Math.abs(u[2]) * h[0] + Math.abs(v[2]) * h[1] + Math.abs(w[2]) * h[2]; }
       else { const r = p.t === 6 ? Math.max(p.ra, p.rb) : p.r; cx = (p.a[0] + p.b[0]) / 2; cy = (p.a[1] + p.b[1]) / 2; cz = (p.a[2] + p.b[2]) / 2; ex = Math.abs(p.a[0] - p.b[0]) / 2 + r; ey = Math.abs(p.a[1] - p.b[1]) / 2 + r; ez = Math.abs(p.a[2] - p.b[2]) / 2 + r; }
       mx0 = Math.min(mx0, cx - ex); mx1 = Math.max(mx1, cx + ex); my0 = Math.min(my0, cy - ey); my1 = Math.max(my1, cy + ey); mz = Math.max(mz, cz + ez);
     }

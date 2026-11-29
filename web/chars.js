@@ -5,7 +5,7 @@
 const CH = (() => {
   const IS_MAIN = typeof document !== 'undefined';
   const { Scene, renderBuf, mat } = R3;
-  const DIRS = 16, CS = 2.5, TAU = Math.PI * 2;
+  const DIRS = 16, CS = 3.0, TAU = Math.PI * 2;
 
   // ------------------------------------------------------------ matemáticas
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -135,17 +135,17 @@ const CH = (() => {
 
   // ------------------------------------------------------------ apariencias
   const SKIN = ['#e6bf9e', '#c4906c', '#f2d2b6', '#8c5b3c', '#6a4128'];
-  const ZSKIN = ['#a8b09a', '#9ba39a', '#b6b39f', '#8f9a8a', '#a69c8b', '#7f8a7b', '#b8bba8'];
-  const HAIR = ['#2a1a0e', '#5a3a1e', '#b8902f', '#121212', '#6e2a12', '#bdbdb8', '#3b2716'];
+  const ZSKIN = ['#97a08a', '#8b938a', '#a39f8c', '#80897a', '#958b7b', '#727c6e', '#a3a594'];
+  const HAIR = ['#3a2614', '#5a3a1e', '#a8823a', '#272220', '#6e2e16', '#a8a7a2', '#4a3220'];
   const EYES = [[0.33, 0.2, 0.12], [0.26, 0.38, 0.52], [0.3, 0.38, 0.22], [0.2, 0.13, 0.08]];
   const PRESETS = [
     { top: { t: 'hoodie', c: '#8e2b26', pat: 4 }, bot: { t: 'jeans', c: '#3b4a63', pat: 1 }, shoes: { t: 'sneakers', c: '#e6e6e2', sole: '#f2f2f0' }, skin: 0, hair: '#3b2716', hs: 'short' },
-    { top: { t: 'shirt', c: '#2c5a8c', c2: '#16243a', pat: 2 }, bot: { t: 'pants', c: '#8f8264' }, shoes: { t: 'boots', c: '#5a3d26' }, skin: 1, hair: '#1a1410', hs: 'short', beard: true },
-    { top: { t: 'jacket', c: '#4e5c3a', inner: '#7d7d78' }, bot: { t: 'pants', c: '#5a5747' }, shoes: { t: 'boots', c: '#2b2622' }, skin: 3, hair: '#141010', hs: 'buzz' },
+    { top: { t: 'shirt', c: '#2c5a8c', c2: '#16243a', pat: 2 }, bot: { t: 'pants', c: '#8f8264' }, shoes: { t: 'boots', c: '#5a3d26' }, skin: 1, hair: '#2e2620', hs: 'short', beard: true },
+    { top: { t: 'jacket', c: '#4e5c3a', inner: '#7d7d78' }, bot: { t: 'pants', c: '#5a5747' }, shoes: { t: 'boots', c: '#2b2622' }, skin: 3, hair: '#2a2420', hs: 'buzz' },
     { top: { t: 'tee', c: '#c49a32' }, bot: { t: 'jeans', c: '#4a5a78', pat: 1 }, shoes: { t: 'sneakers', c: '#3a3f4a', sole: '#e8e8e4' }, skin: 2, hair: '#c9a45a', hs: 'pony' },
     { top: { t: 'long', c: '#5e3f72' }, bot: { t: 'jeans', c: '#26282e', pat: 1 }, shoes: { t: 'sneakers', c: '#22252b', sole: '#dddddd' }, skin: 1, hair: '#2a1a10', hs: 'long' },
     { top: { t: 'jacket', c: '#b8642a', inner: '#3d3f44' }, bot: { t: 'pants', c: '#3d3f44' }, shoes: { t: 'boots', c: '#3a2a1c' }, skin: 0, hair: '#6b4a2a', hs: 'short', hat: { t: 'cap', c: '#2f3a52' }, stub: true },
-    { top: { t: 'long', c: '#257f76' }, bot: { t: 'pants', c: '#5b5d63' }, shoes: { t: 'sneakers', c: '#efefe9', sole: '#ffffff' }, skin: 4, hair: '#111111', hs: 'curly' },
+    { top: { t: 'long', c: '#257f76' }, bot: { t: 'pants', c: '#5b5d63' }, shoes: { t: 'sneakers', c: '#efefe9', sole: '#ffffff' }, skin: 4, hair: '#262220', hs: 'curly' },
     { top: { t: 'tee', c: '#d6d4cc' }, bot: { t: 'jeans', c: '#38465e', pat: 1 }, shoes: { t: 'boots', c: '#4a3020' }, skin: 2, hair: '#4a3018', hs: 'short', beard: true },
   ];
   const SHIRTS = PRESETS.map((p) => p.top.c);
@@ -176,7 +176,7 @@ const CH = (() => {
     const dull = ['#6b6f5a', '#5a5f6b', '#7a5a4a', '#4f5d4f', '#6a4a5a', '#585858', '#7b7460', '#4a5a6a', '#8a7a68', '#5d4b40', '#6b6b78', '#4d5745', '#8c3a32', '#3d5a7a', '#a89a78', '#2e2e33'];
     const L = {
       key: `z${ty}|${cat}|${vv}`, zomb: true, skin: pick(ZSKIN), hair: pick(HAIR), hs: pick(['short', 'short', 'long', 'bald', 'messy', 'buzz', 'pony', 'messy']),
-      beard: R() < 0.15, stub: R() < 0.35, seed: (vv * 13 + ty * 101 + cat * 7) % 97, blood: 0.28 + R() * 0.32, torn: 0.15 + R() * 0.2, wounds: 0.04 + R() * 0.12,
+      beard: R() < 0.15, stub: R() < 0.35, seed: (vv * 13 + ty * 101 + cat * 7) % 97, blood: 0.2 + R() * 0.2, torn: 0.15 + R() * 0.2, wounds: 0.04 + R() * 0.12,
       dirt: 0.4, limp: R() < 0.33, tilt: (R() - 0.5) * 0.5, gait: Math.floor(R() * 3), noArm: R() < 0.07 ? 'L' : '', fat: ty === 2, wsc: 0.94 + R() * 0.14,
       top: { t: pick(['tee', 'tee', 'long', 'hoodie', 'shirt', 'tank', 'jacket', 'long']), c: pick(dull), c2: pick(dull), pat: R() < 0.25 ? 2 : R() < 0.2 ? 6 : 0, inner: pick(dull) },
       bot: { t: pick(['jeans', 'jeans', 'pants', 'pants', 'shorts']), c: pick(['#3b4a63', '#2f3640', '#4b4337', '#5a5747', '#3a3d46', '#6b5f4a']) },
@@ -244,6 +244,7 @@ const CH = (() => {
       white: mat('fabric', '#ecebe4'),
       tie: mat('fabric', '#8c2a2a'),
       pouch: mat('fabric', '#3f482a'),
+      lace: mat('fabric', L.shoes && L.shoes.lace ? L.shoes.lace : '#e8e6de'),
     };
     MATS.set(L.key, M);
     return M;
@@ -268,9 +269,9 @@ const CH = (() => {
     const C = (v) => add(base, mv(Mc, v));
     const fwC = col(Mc, 0), lfC = col(Mc, 1), upC = col(Mc, 2);
     const fwP = col(Mp, 0), lfP = col(Mp, 1), upP = col(Mp, 2);
-    const abd = C([0.006, 0, 0.13]), chest = C([0, 0, 0.31]), neckB = C([-0.014, 0, 0.462]);
-    const shR = C([-0.014, -0.172 * ws, 0.43]), shL = C([-0.014, 0.172 * ws, 0.43]);
-    const head = add(neckB, mv(Mh, [0.022, 0, 0.118]));
+    const abd = C([0.006, 0, 0.13]), chest = C([0, 0, 0.31]), neckB = C([-0.014, 0, 0.47]);
+    const shR = C([-0.014, -0.172 * ws, 0.422]), shL = C([-0.014, 0.172 * ws, 0.422]);
+    const head = add(neckB, mv(Mh, [0.022, 0, 0.13]));
     const hipR = add(pel, mv(Mp, [0, -0.086 * ws, -0.035])), hipL = add(pel, mv(Mp, [0, 0.086 * ws, -0.035]));
     const hf = Wd(col(Mh, 0)), hl = Wd(col(Mh, 1)), hu = Wd(col(Mh, 2));
     const H = (v) => W(add(head, mv(Mh, v)));
@@ -298,79 +299,107 @@ const CH = (() => {
     if (grip && P.two) tL = add(grip, mul(wd, P.two));
     const armL = solveArm(shL, tL, 1, P.poleL);
 
-    // ---- tronco y ropa
+    // ---- tronco y ropa: cadera, cintura y pecho como cajas redondeadas (forma anatómica, sin "pompas")
     const top = L.top || { t: 'tee' }, T = top.t;
     const coatLike = T === 'coat' || T === 'firecoat';
     const openFront = T === 'jacket' || T === 'leather' || coatLike;
     const sleeve = T === 'tank' ? 'none' : (T === 'tee' || T === 'gown') ? 'short' : 'long';
     const topM = M.top, innerM = M.inner || M.top;
-    const torsoM = openFront ? innerM : topM;
     const pelM = M.bot || (T === 'gown' ? topM : M.skin);
-    s.oell(W(pel), Wd(fwP), Wd(lfP), Wd(upP), 0.098 * ws + (fat ? 0.02 : 0), 0.148 * ws, 0.105, pelM);
-    if (M.bot && T !== 'gown' && !coatLike) { s.oell(W(add(pel, mv(Mp, [0, 0, 0.06]))), Wd(fwP), Wd(lfP), Wd(upP), 0.106 * ws + (fat ? 0.03 : 0), 0.154 * ws, 0.022, M.belt); s.obox(W(add(pel, mv(Mp, [0.105 * ws + (fat ? 0.03 : 0), 0, 0.06]))), Wd(fwP), Wd(lfP), Wd(upP), 0.006, 0.022, 0.016, M.buckle, 0.004); }
-    s.oell(W(abd), Wd(fwC), Wd(lfC), Wd(upC), fat ? 0.19 : 0.1 * ws, 0.134 * ws * (fat ? 1.25 : 1), 0.125, torsoM);
-    s.oell(W(chest), Wd(fwC), Wd(lfC), Wd(upC), 0.112 * ws * (fat ? 1.22 : 1), 0.16 * ws, 0.152, torsoM);
+    const RB = (c, F, Lf, U, hu, hv, hw, r, m, tu, tv) => s.rbox(W(c), Wd(F), Wd(Lf), Wd(U), hu, hv, hw, r, m, tu || 0, tv || 0);
+    const fw = fat ? 1.45 : 1, fc = fat ? 1.2 : 1;
+    // dimensiones de cada pieza (también las usan chalecos y chaquetas)
+    const HIPS = { c: add(pel, mv(Mp, [-0.005, 0, -0.008])), hu: 0.098 * fw, hv: 0.152 * ws, hw: 0.09, r: 0.07 };
+    const WAIST = { c: C([0.004, 0, 0.115]), hu: (fat ? 0.155 : 0.088), hv: 0.136 * ws * (fat ? 1.22 : 1), hw: 0.1, r: 0.075 };
+    const CHEST = { c: C([-0.008, 0, 0.3]), hu: 0.104 * fc, hv: 0.163 * ws, hw: 0.128, r: 0.085 };
+    RB(HIPS.c, fwP, lfP, upP, HIPS.hu, HIPS.hv, HIPS.hw, HIPS.r, pelM, 0, -0.05);
+    const shell = openFront ? 0.014 : 0;
+    const torsoM = openFront ? innerM : topM;
+    RB(WAIST.c, fwC, lfC, upC, WAIST.hu, WAIST.hv, WAIST.hw, WAIST.r, torsoM, 0.1, 0.12);
+    RB(CHEST.c, fwC, lfC, upC, CHEST.hu, CHEST.hv, CHEST.hw, CHEST.r, torsoM, -0.12, 0.06);
     if (openFront) {
-      // chaqueta abierta: espalda y dos faldones delanteros
-      for (const [c0, rf, rs, rz] of [[chest, 0.124 * ws * (fat ? 1.22 : 1), 0.172 * ws, 0.162], [abd, (fat ? 0.2 : 0.11 * ws), 0.144 * ws * (fat ? 1.25 : 1), 0.13]]) {
-        s.oell(W(c0), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, topM, [[-1, 0, 0, -0.1]]);
-        s.oell(W(c0), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, topM, [[0, 1, 0, 0.2]]);
-        s.oell(W(c0), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, topM, [[0, -1, 0, 0.2]]);
+      // chaqueta: capa por encima y la camiseta asomando por la cremallera abierta
+      RB(WAIST.c, fwC, lfC, upC, WAIST.hu + shell, WAIST.hv + shell, WAIST.hw + 0.012, WAIST.r, topM, 0.1, 0.12);
+      RB(CHEST.c, fwC, lfC, upC, CHEST.hu + shell, CHEST.hv + shell, CHEST.hw + 0.01, CHEST.r, topM, -0.12, 0.06);
+      RB(C([CHEST.hu + shell - 0.004, 0, 0.2]), fwC, lfC, upC, 0.006, 0.026, 0.21, 0.005, innerM);
+      for (const sg of [-1, 1]) {
+        s.rc(W(C([0.035, sg * 0.072, 0.452])), W(C([CHEST.hu + 0.016, sg * 0.03, 0.31])), 0.02, 0.011, topM);          // solapas
+        RB(C([WAIST.hu + shell + 0.002, sg * 0.075, 0.07]), fwC, lfC, upC, 0.005, 0.042, 0.035, 0.005, topM);          // bolsillos
+        RB(C([WAIST.hu + shell + 0.006, sg * 0.075, 0.105]), fwC, lfC, upC, 0.004, 0.044, 0.008, 0.003, topM);
       }
-      s.rc(W(C([0.02, -0.07, 0.46])), W(C([0.11, -0.03, 0.36])), 0.02, 0.012, topM);
-      s.rc(W(C([0.02, 0.07, 0.46])), W(C([0.11, 0.03, 0.36])), 0.02, 0.012, topM);
+      if (T === 'leather' || T === 'jacket') for (const sg of [-1, 1]) RB(C([CHEST.hu + shell - 0.004, sg * 0.03, 0.2]), fwC, lfC, upC, 0.005, 0.004, 0.2, 0.002, M.buckle);
+    } else if (T === 'shirt') {
+      // tapeta con botones
+      RB(C([CHEST.hu - 0.003, 0, 0.29]), fwC, lfC, upC, 0.006, 0.016, 0.13, 0.004, topM);
+      RB(C([WAIST.hu + 0.003, 0, 0.12]), fwC, lfC, upC, 0.006, 0.016, 0.09, 0.004, topM);
+      for (let k = 0; k < 5; k++) s.ell(...W(C([(k < 3 ? CHEST.hu + 0.002 : WAIST.hu + 0.008) - (k < 3 ? 0 : 0), 0, 0.41 - k * 0.075])), 0.007, 0.007, 0.007, M.white);
+    } else if (T === 'hoodie') {
+      RB(C([WAIST.hu + 0.004, 0, 0.09]), fwC, lfC, upC, 0.008, 0.085, 0.06, 0.012, topM, 0, 0.25);   // bolsillo canguro
     }
     if (coatLike || T === 'gown') {
       // faldón largo (bata, abrigo de bombero, camisón)
       s.rc(W(add(pel, mv(Mp, [0, 0, 0.05]))), W(add(pel, mv(Mp, [-0.01, 0, -0.43]))), 0.165 * ws, 0.205 * ws, topM, Wd(fwP));
     }
+    // dobladillo de la prenda de arriba sobre el pantalón y cinturón
+    if (M.bot && T !== 'gown' && !coatLike) {
+      if (T === 'tee' || T === 'hoodie' || T === 'long' || T === 'tank') RB(add(pel, mv(Mp, [0, 0, 0.055])), fwP, lfP, upP, HIPS.hu + 0.008, HIPS.hv * 0.97 + 0.006, 0.03, 0.025, topM);
+      else {
+        RB(add(pel, mv(Mp, [0, 0, 0.068])), fwP, lfP, upP, HIPS.hu + 0.004, HIPS.hv * 0.965 + 0.004, 0.017, 0.015, M.belt);
+        RB(add(pel, mv(Mp, [HIPS.hu + 0.006, 0, 0.068])), fwP, lfP, upP, 0.006, 0.022, 0.015, 0.004, M.buckle);
+      }
+      // bolsillos traseros del pantalón
+      for (const sg of [-1, 1]) RB(add(pel, mv(Mp, [-HIPS.hu - 0.002, sg * 0.07, -0.03])), fwP, lfP, upP, 0.005, 0.042, 0.045, 0.006, M.bot);
+    }
+    // cuello de la prenda
+    if (T === 'tee' || T === 'long' || T === 'gown' || T === 'tank') s.oell(W(C([0.006, 0, 0.452])), Wd(fwC), Wd(lfC), Wd(upC), 0.07, 0.075, 0.016, topM);
     // trapecios y hombros
-    const trapM = T === 'tank' ? M.skin : (openFront ? topM : torsoM);
-    s.rc(W(C([-0.02, 0, 0.44])), W(shR), 0.058, 0.05, trapM, Wd(fwC)); s.rc(W(C([-0.02, 0, 0.44])), W(shL), 0.058, 0.05, trapM, Wd(fwC));
+    const trapM = T === 'tank' ? M.skin : topM;
+    s.rc(W(C([-0.03, 0, 0.425])), W(shR), 0.048, 0.046, trapM, Wd(fwC)); s.rc(W(C([-0.03, 0, 0.425])), W(shL), 0.048, 0.046, trapM, Wd(fwC));
     const delM = sleeve === 'none' ? M.skin : topM;
-    s.ell(...W(add(shR, mv(Mc, [0, 0.01, -0.012]))), 0.058, 0.054, 0.058, delM); s.ell(...W(add(shL, mv(Mc, [0, -0.01, -0.012]))), 0.058, 0.054, 0.058, delM);
+    s.oell(W(add(shR, mv(Mc, [0, 0.008, -0.015]))), Wd(fwC), Wd(lfC), Wd(upC), 0.056, 0.052, 0.062, delM); s.oell(W(add(shL, mv(Mc, [0, -0.008, -0.015]))), Wd(fwC), Wd(lfC), Wd(upC), 0.056, 0.052, 0.062, delM);
     if (T === 'hoodie') {
       s.oell(W(C([-0.085, 0, 0.47])), Wd(fwC), Wd(lfC), Wd(upC), 0.06, 0.105, 0.07, topM);
-      for (const sg of [-1, 1]) s.rc(W(C([0.1, sg * 0.03, 0.42])), W(C([0.12, sg * 0.035, 0.3])), 0.005, 0.005, M.white);
+      for (const sg of [-1, 1]) s.rc(W(C([CHEST.hu - 0.01, sg * 0.03, 0.42])), W(C([CHEST.hu + 0.012, sg * 0.035, 0.3])), 0.005, 0.005, M.white);
     }
     if (T === 'shirt' || T === 'long' && L.vest && L.vest.t === 'suit') { s.rc(W(C([0.03, -0.06, 0.465])), W(C([0.1, -0.02, 0.42])), 0.016, 0.01, topM); s.rc(W(C([0.03, 0.06, 0.465])), W(C([0.1, 0.02, 0.42])), 0.016, 0.01, topM); }
     // chalecos y delantales
     if (L.vest) {
-      const vt = L.vest.t;
+      const vt = L.vest.t, vm = M.vest;
       if (vt === 'overalls') {
-        s.obox(W(C([0.104 * ws * (fat ? 1.25 : 1), 0, 0.2])), Wd(fwC), Wd(lfC), Wd(upC), 0.008, 0.095, 0.12, M.vest, 0.01);
-        for (const sg of [-1, 1]) s.rc(W(C([0.1, sg * 0.08, 0.32])), W(C([-0.06, sg * 0.11, 0.43])), 0.012, 0.012, M.vest);
-        s.rc(W(C([-0.06, -0.11, 0.43])), W(C([-0.11, 0, 0.18])), 0.012, 0.012, M.vest);
+        RB(C([WAIST.hu + 0.01, 0, 0.21]), fwC, lfC, upC, 0.009, 0.1, 0.13, 0.012, vm);
+        RB(C([WAIST.hu + 0.022, 0, 0.24]), fwC, lfC, upC, 0.005, 0.045, 0.04, 0.006, vm);
+        for (const sg of [-1, 1]) { s.rc(W(C([CHEST.hu, sg * 0.08, 0.33])), W(C([-0.06, sg * 0.11, 0.44])), 0.012, 0.012, vm); s.ell(...W(C([CHEST.hu + 0.008, sg * 0.08, 0.33])), 0.01, 0.01, 0.01, M.buckle); }
+        s.rc(W(C([-0.06, -0.11, 0.43])), W(C([-0.11, 0, 0.18])), 0.012, 0.012, vm);
+      } else if (vt === 'suit' || vt === 'hivis') {
+        RB(C([-0.002, 0, 0.25]), fwC, lfC, upC, CHEST.hu + 0.014, CHEST.hv + 0.012, 0.2, 0.085, vm, -0.05, 0.05);
+        if (vt === 'suit') { RB(C([CHEST.hu + 0.012, 0, 0.33]), fwC, lfC, upC, 0.006, 0.03, 0.12, 0.005, M.white); RB(C([CHEST.hu + 0.017, 0, 0.3]), fwC, lfC, upC, 0.005, 0.015, 0.12, 0.004, M.tie, 0, 0.4); }
+        else for (const sg of [-1, 1]) RB(C([CHEST.hu + 0.015, sg * 0.02, 0.25]), fwC, lfC, upC, 0.004, 0.004, 0.19, 0.002, M.strap);
       } else {
-        const rf = 0.13 * ws * (fat ? 1.22 : 1), rs = 0.178 * ws, rz = 0.205;
-        const vm = M.vest;
-        if (vt === 'suit' || vt === 'hivis') {
-          s.oell(W(C([0.0, 0, 0.24])), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, vm, [[0, 0, -1, -0.72], [0, 0, 1, -0.85], [-1, 0, 0, -0.1]]);
-          s.oell(W(C([0.0, 0, 0.24])), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, vm, [[0, 0, -1, -0.72], [0, 0, 1, -0.85], [0, 1, 0, 0.16]]);
-          s.oell(W(C([0.0, 0, 0.24])), Wd(fwC), Wd(lfC), Wd(upC), rf, rs, rz, vm, [[0, 0, -1, -0.72], [0, 0, 1, -0.85], [0, -1, 0, 0.16]]);
-          if (vt === 'suit') s.obox(W(C([0.118, 0, 0.3])), Wd(fwC), Wd(lfC), Wd(upC), 0.006, 0.016, 0.12, M.tie, 0.005);
-        } else {
-          s.oell(W(C([0.0, 0, 0.24])), Wd(fwC), Wd(lfC), Wd(upC), rf + 0.008, rs + 0.005, rz, vm, [[0, 0, -1, -0.74], [0, 0, 1, -0.9]]);
-          if (vt === 'police') s.obox(W(C([rf + 0.012, 0.07, 0.36])), Wd(fwC), Wd(lfC), Wd(upC), 0.004, 0.018, 0.022, M.badge, 0.004);
-          if (vt === 'plate') for (const yy of [-0.07, 0, 0.07]) s.obox(W(C([rf + 0.02, yy, 0.12])), Wd(fwC), Wd(lfC), Wd(upC), 0.025, 0.03, 0.045, M.pouch, 0.012);
-        }
+        // chaleco antibalas / de placas: paneles delante y detrás
+        for (const sx of [1, -1]) RB(C([sx * (CHEST.hu + 0.022), 0, 0.26]), fwC, lfC, upC, 0.022, CHEST.hv * 0.92, 0.185, 0.02, vm, 0, 0.04);
+        for (const sg of [-1, 1]) RB(C([0, sg * (CHEST.hv - 0.01), 0.26]), fwC, lfC, upC, CHEST.hu + 0.02, 0.012, 0.12, 0.01, vm);
+        if (vt === 'police') { RB(C([CHEST.hu + 0.046, 0.07, 0.37]), fwC, lfC, upC, 0.004, 0.018, 0.022, 0.004, M.badge); RB(C([CHEST.hu + 0.046, -0.05, 0.3]), fwC, lfC, upC, 0.003, 0.05, 0.015, 0.003, M.white); }
+        if (vt === 'plate') for (const yy of [-0.075, 0, 0.075]) RB(C([CHEST.hu + 0.062, yy, 0.12]), fwC, lfC, upC, 0.025, 0.033, 0.048, 0.014, M.pouch);
       }
     }
     if (M.apron) {
-      const t0 = C([0.118 * ws * (fat ? 1.3 : 1), 0, 0.36]), b0 = add(pel, mv(Mp, [0.13 * ws + (fat ? 0.06 : 0), 0, -0.4]));
+      const t0 = C([WAIST.hu + 0.02, 0, 0.36]), b0 = add(pel, mv(Mp, [HIPS.hu + 0.04, 0, -0.4]));
       const ad = nrm(sub(b0, t0)), ac = mul(add(t0, b0), 0.5);
       s.obox(W(ac), Wd(crs(lfC, ad)), Wd(lfC), Wd(ad), 0.006, 0.14, len(sub(b0, t0)) / 2, M.apron, 0.01);
       s.rc(W(t0), W(C([-0.02, 0, 0.47])), 0.008, 0.008, M.apron);
+      s.rc(W(C([WAIST.hu + 0.01, -0.13, 0.08])), W(C([WAIST.hu + 0.01, 0.13, 0.08])), 0.007, 0.007, M.apron);
     }
-    // mochila
+    // mochila: cuerpo redondeado, bolsillo, asa y correas
     if (M.bag) {
-      const bz = L.bag.big ? 0.19 : 0.15;
-      s.obox(W(C([-0.185 * ws - (fat ? 0.03 : 0), 0, 0.26])), Wd(fwC), Wd(lfC), Wd(upC), 0.075, 0.13, bz, M.bag, 0.055);
-      s.obox(W(C([-0.26 * ws - (fat ? 0.03 : 0), 0, 0.17])), Wd(fwC), Wd(lfC), Wd(upC), 0.03, 0.095, 0.065, M.bag, 0.03);
-      for (const sg of [-1, 1]) s.rc(W(C([-0.11, sg * 0.1, 0.43])), W(C([0.06, sg * 0.11, 0.38])), 0.012, 0.012, M.strap);
+      const bz = L.bag.big ? 0.2 : 0.155, bx = -CHEST.hu - 0.085 - (fat ? 0.03 : 0);
+      RB(C([bx, 0, 0.26]), fwC, lfC, upC, 0.075, 0.135, bz, 0.06, M.bag, 0, -0.08);
+      RB(C([bx - 0.08, 0, 0.16]), fwC, lfC, upC, 0.03, 0.1, 0.07, 0.03, M.bag);
+      RB(C([bx - 0.112, 0, 0.18]), fwC, lfC, upC, 0.003, 0.08, 0.004, 0.002, M.strap);
+      s.rc(W(C([bx + 0.02, -0.05, 0.26 + bz + 0.005])), W(C([bx + 0.02, 0.05, 0.26 + bz + 0.005])), 0.01, 0.01, M.strap);
+      for (const sg of [-1, 1]) { s.rc(W(C([-0.1, sg * 0.1, 0.44])), W(C([CHEST.hu - 0.005, sg * 0.105, 0.38])), 0.013, 0.012, M.strap); s.rc(W(C([CHEST.hu - 0.005, sg * 0.105, 0.38])), W(C([WAIST.hu - 0.01, sg * 0.12, 0.12])), 0.012, 0.012, M.strap); }
     }
     // cuello y cabeza
-    s.rc(W(neckB), W(add(neckB, mv(Mh, [0.01, 0, 0.08]))), 0.05, 0.044, M.skin, Wd(fwC));
+    s.rc(W(add(neckB, mv(Mc, [0, 0, -0.03]))), W(add(neckB, mv(Mh, [0.012, 0, 0.085]))), 0.047, 0.042, M.skin, Wd(fwC));
     s.oell(W(head), hf, hl, hu, 0.092, 0.08, 0.104, M.head);
     const jawOpen = Z ? 0.018 : 0;
     s.oell(H([0.028, 0, -0.058 - jawOpen]), hf, hl, hu, 0.066, 0.061, 0.052, L.beard ? M.beard : M.jaw);
@@ -389,6 +418,16 @@ const CH = (() => {
       }
       if (hs === 'pony') { s.ell(...H([-0.095, 0, 0.03]), 0.026, 0.026, 0.026, M.hair); s.rc(H([-0.1, 0, 0.03]), H([-0.13, 0, -0.12]), 0.03, 0.016, M.hair); }
       if (hs === 'messy') for (let k = 0; k < 4; k++) { const a = k * 1.7 + L.seed; s.ell(...H([Math.cos(a) * 0.05 - 0.02, Math.sin(a) * 0.06, 0.08 + (k % 2) * 0.01]), 0.03, 0.03, 0.025, M.hair); }
+      if (hs === 'short' || hs === 'messy' || hs === 'long' || hs === 'pony') {
+        // mechones sueltos sobre la coronilla y la nuca
+        const R2 = rngOf(L.seed * 5 + 1);
+        for (let k = 0; k < 5; k++) {
+          const a = R2() * TAU, e = 0.35 + R2() * 0.8;
+          const d = [Math.cos(a) * Math.cos(e) - 0.2, Math.sin(a) * Math.cos(e), Math.sin(e)];
+          const cpos = [d[0] * 0.086 - 0.006, d[1] * 0.076, d[2] * 0.1 + 0.008];
+          s.oell(H(cpos), hf, hl, hu, 0.032 + R2() * 0.01, 0.026, 0.016, M.hair);
+        }
+      }
     }
     // gorros y cascos
     if (L.hat && M.hat) {
@@ -399,30 +438,45 @@ const CH = (() => {
       else if (ht === 'hardhat') { s.oell(H([0, 0, 0.03]), hf, hl, hu, 0.112, 0.1, 0.105, M.hat, [[0, 0, 1, -0.02]]); s.oell(H([0.01, 0, 0.03]), hf, hl, hu, 0.13, 0.12, 0.008, M.hat); }
       else if (ht === 'firehelm') { s.oell(H([-0.005, 0, 0.035]), hf, hl, hu, 0.108, 0.1, 0.1, M.hat, [[0, 0, 1, 0]]); s.oell(H([-0.035, 0, 0.03]), hf, hl, hu, 0.15, 0.118, 0.008, M.hat); s.oell(H([0.0, 0, 0.12]), hf, hl, hu, 0.1, 0.018, 0.022, M.hat); }
     }
-    // ---- brazos
+    // ---- brazos: hombro, bíceps, antebrazo afinado hacia la muñeca, puños de manga y manos con dedos
     for (const A of [armR, armL]) {
       const { sho, elb, wr, sg } = A;
       const ref = Wd(fwC);
       const side = sg > 0 ? 'L' : 'R';
       const fwr = nrm(sub(wr, elb));
-      if (L.noArm === side) { s.rc(W(sho), W(lerp3(sho, elb, 0.7)), 0.052, 0.046, sleeve === 'none' ? M.skin : topM, ref); s.ell(...W(lerp3(sho, elb, 0.72)), 0.043, 0.043, 0.043, M.stump); continue; }
-      const armThk = fat ? 1.18 : 1;
-      if (sleeve === 'short') { const mid = lerp3(sho, elb, 0.48); s.rc(W(sho), W(mid), 0.058 * armThk, 0.052 * armThk, topM, ref); s.rc(W(mid), W(elb), 0.046 * armThk, 0.039 * armThk, M.skin, ref); }
-      else if (sleeve === 'none') s.rc(W(sho), W(elb), 0.05 * armThk, 0.039 * armThk, M.skin, ref);
-      else s.rc(W(sho), W(elb), 0.056 * armThk, 0.046 * armThk, topM, ref);
-      if (sleeve === 'long') { s.rc(W(elb), W(wr), 0.046 * armThk, 0.036 * armThk, topM, ref); s.rc(W(lerp3(elb, wr, 0.92)), W(add(wr, mul(fwr, 0.01))), 0.03, 0.03, M.skin, ref); }
-      else s.rc(W(elb), W(wr), 0.041 * armThk, 0.029 * armThk, M.skin, ref);
-      // mano: palma, dedos y pulgar
+      if (L.noArm === side) { s.rc(W(sho), W(lerp3(sho, elb, 0.7)), 0.05, 0.045, sleeve === 'none' ? M.skin : topM, ref); s.ell(...W(lerp3(sho, elb, 0.72)), 0.042, 0.042, 0.042, M.stump); continue; }
+      const k = fat ? 1.18 : 1;
+      if (sleeve === 'short') {
+        const mid = lerp3(sho, elb, 0.5);
+        s.rc(W(sho), W(mid), 0.055 * k, 0.05 * k, topM, ref);
+        s.rc(W(lerp3(sho, elb, 0.44)), W(lerp3(sho, elb, 0.53)), 0.052 * k, 0.052 * k, topM, ref);          // dobladillo
+        s.rc(W(mid), W(elb), 0.043 * k, 0.036 * k, M.skin, ref);
+        s.oell(W(lerp3(sho, elb, 0.62)), Wd(nrm(sub(elb, sho))), Wd(lfC), Wd(crs(nrm(sub(elb, sho)), lfC)), 0.06, 0.04 * k, 0.042 * k, M.skin);   // bíceps
+      } else if (sleeve === 'none') {
+        s.rc(W(sho), W(elb), 0.047 * k, 0.036 * k, M.skin, ref);
+      } else s.rc(W(sho), W(elb), 0.053 * k, 0.045 * k, topM, ref);
+      if (sleeve === 'long') {
+        s.rc(W(elb), W(lerp3(elb, wr, 0.84)), 0.045 * k, 0.037 * k, topM, ref);
+        s.rc(W(lerp3(elb, wr, 0.8)), W(lerp3(elb, wr, 0.96)), 0.039, 0.038, topM, ref);                   // puño de la manga
+        s.rc(W(lerp3(elb, wr, 0.9)), W(add(wr, mul(fwr, 0.01))), 0.026, 0.026, M.skin, ref);
+      } else {
+        s.rc(W(elb), W(wr), 0.039 * k, 0.027 * k, M.skin, ref);
+        s.oell(W(lerp3(elb, wr, 0.3)), Wd(fwr), Wd(lfC), Wd(crs(fwr, lfC)), 0.07, 0.038 * k, 0.04 * k, M.skin);   // músculo del antebrazo
+      }
+      // mano: palma y dedos como cajas redondeadas; pulgar aparte
       let inw = sub(mul(lfC, -sg), mul(fwr, dot(mul(lfC, -sg), fwr)));
       if (len(inw) < 1e-3) inw = sub(fwC, mul(fwr, dot(fwC, fwr)));
       inw = nrm(inw);
       const wide = nrm(crs(fwr, inw));
-      const pc = add(wr, mul(fwr, 0.042));
-      s.obox(W(pc), Wd(fwr), Wd(wide), Wd(inw), 0.036, 0.029, 0.013, M.skin, 0.012);
-      const tipBase = add(wr, mul(fwr, 0.075));
-      const curl = (grip && sg < 0) || (grip && P.two && sg > 0) || P.fist ? 0.032 : 0.012;
-      s.rc(W(tipBase), W(add(add(tipBase, mul(fwr, 0.03 - curl * 0.5)), mul(inw, curl))), 0.015, 0.012, M.skin);
-      s.rc(W(add(add(wr, mul(fwr, 0.022)), mul(wide, sg * 0.024))), W(add(add(add(wr, mul(fwr, 0.058)), mul(wide, sg * 0.032)), mul(inw, 0.012))), 0.012, 0.01, M.skin);
+      const pc = add(wr, mul(fwr, 0.044));
+      s.rbox(W(pc), Wd(fwr), Wd(wide), Wd(inw), 0.04, 0.036, 0.014, 0.012, M.skin);
+      const closed = (grip && sg < 0) || (grip && P.two && sg > 0) || P.fist;
+      if (closed) s.rbox(W(add(add(wr, mul(fwr, 0.084)), mul(inw, 0.012))), Wd(fwr), Wd(wide), Wd(inw), 0.024, 0.036, 0.024, 0.017, M.skin);
+      else {
+        const fd = nrm(add(fwr, mul(inw, 0.25)));
+        s.rbox(W(add(add(wr, mul(fwr, 0.106)), mul(inw, 0.006))), Wd(fd), Wd(wide), Wd(inw), 0.034, 0.034, 0.01, 0.009, M.skin, 0, -0.1);
+      }
+      s.rc(W(add(add(wr, mul(fwr, 0.022)), mul(wide, -sg * 0.026))), W(add(add(add(wr, mul(fwr, 0.06)), mul(wide, -sg * 0.034)), mul(inw, 0.016))), 0.012, 0.01, M.skin);
     }
     // ---- piernas
     const B = L.bot ? L.bot.t : 'pants';
@@ -431,24 +485,35 @@ const CH = (() => {
     for (const G of legs) {
       const { hip, knee, ank, sg, fp } = G;
       const ref = Wd(fwP);
-      if (B === 'shorts') { const mid = lerp3(hip, knee, 0.62); s.rc(W(hip), W(mid), 0.083 * thickL, 0.068 * thickL, legM, ref); s.rc(W(mid), W(knee), 0.064, 0.05, M.skin, ref); s.ell(...W(knee), 0.05, 0.05, 0.052, M.skin); s.rc(W(knee), W(ank), 0.047, 0.032, M.skin, ref); }
-      else {
+      const sd = nrm(sub(ank, knee)), cf = nrm(sub(mul(fwP, -1), mul(sd, dot(mul(fwP, -1), sd))));
+      if (B === 'shorts') {
+        const mid = lerp3(hip, knee, 0.62);
+        s.rc(W(hip), W(mid), 0.082 * thickL, 0.068 * thickL, legM, ref);
+        s.rc(W(mid), W(knee), 0.06, 0.047, M.skin, ref); s.ell(...W(knee), 0.047, 0.047, 0.05, M.skin);
+        s.rc(W(knee), W(ank), 0.045, 0.03, M.skin, ref);
+        s.oell(W(add(lerp3(knee, ank, 0.32), mul(cf, 0.014))), Wd(cf), Wd(nrm(crs(sd, cf))), Wd(sd), 0.042, 0.04, 0.1, M.skin);
+      } else {
         const lm = B === 'bare' ? M.skin : legM;
-        s.rc(W(hip), W(knee), 0.083 * thickL, 0.054 * thickL, lm, ref);
-        s.ell(...W(knee), 0.055, 0.055, 0.056, lm);
-        s.rc(W(knee), W(ank), 0.052, 0.036, lm, ref);
-        const sd = nrm(sub(ank, knee)), cf = nrm(sub(sub(mul(fwP, -1), mul(sd, dot(mul(fwP, -1), sd))), [0, 0, 0]));
-        s.oell(W(add(lerp3(knee, ank, 0.3), mul(cf, 0.016))), Wd(cf), Wd(nrm(crs(sd, cf))), Wd(sd), 0.046, 0.045, 0.1, lm);
+        s.rc(W(hip), W(knee), 0.08 * thickL, 0.053 * thickL, lm, ref);
+        s.ell(...W(knee), 0.053, 0.053, 0.055, lm);
+        s.rc(W(knee), W(ank), 0.05, 0.04, lm, ref);
+        s.oell(W(add(lerp3(knee, ank, 0.3), mul(cf, 0.016))), Wd(cf), Wd(nrm(crs(sd, cf))), Wd(sd), 0.045, 0.044, 0.1, lm);
+        // bajo del pantalón cayendo sobre el zapato
+        if (B !== 'bare' && !(L.shoes && L.shoes.t === 'boots')) s.rc(W(lerp3(knee, ank, 0.84)), W(add(ank, [0, 0, -0.025])), 0.045, 0.049, lm, ref);
       }
-      // pie / zapato con inclinación (fp > 0 = punta arriba)
+      // pie / calzado: caja redondeada con la punta más baja y estrecha (fp > 0 = punta arriba)
       const fd0 = nrm([fwP[0], fwP[1], 0]);
       const lat = nrm(crs([0, 0, 1], fd0));
       const fd = rotAxis(fd0, lat, -fp), fu = nrm(crs(fd, lat));
-      const shoeM = M.shoe || M.skin;
-      if (L.shoes && L.shoes.t === 'boots') s.rc(W(add(ank, [0, 0, -0.02])), W(add(ank, [0, 0, 0.11])), 0.052, 0.048, shoeM, ref);
-      const c0 = add(add(ank, mul(fd, 0.05)), mul(fu, -0.028));
-      s.obox(W(c0), Wd(fd), Wd(lat), Wd(fu), 0.12, 0.047, 0.034, shoeM, 0.03);
-      if (M.shoe) s.obox(W(add(c0, mul(fu, -0.034))), Wd(fd), Wd(lat), Wd(fu), 0.123, 0.05, 0.009, M.sole, 0.006);
+      const shoeM = M.shoe || M.skin, sneaker = L.shoes && L.shoes.t === 'sneakers';
+      if (L.shoes && L.shoes.t === 'boots') { s.rc(W(add(ank, [0, 0, -0.02])), W(add(ank, [0, 0, 0.12])), 0.05, 0.047, shoeM, ref); s.rc(W(add(ank, [0, 0, 0.1])), W(add(ank, [0, 0, 0.125])), 0.052, 0.052, shoeM, ref); }
+      const c0 = add(add(ank, mul(fd, 0.05)), mul(fu, -0.026));
+      s.rbox(W(c0), Wd(fu), Wd(lat), Wd(fd), 0.038, 0.048, 0.124, 0.03, shoeM, -0.3, -0.1);
+      if (M.shoe) {
+        s.rbox(W(add(c0, mul(fu, -0.036))), Wd(fu), Wd(lat), Wd(fd), 0.009, 0.051, 0.128, 0.008, M.sole, 0, -0.1);
+        if (sneaker) s.rbox(W(add(add(c0, mul(fd, 0.02)), mul(fu, 0.03))), Wd(fu), Wd(lat), Wd(fd), 0.008, 0.024, 0.05, 0.007, M.lace, 0.2, 0);
+        else s.rbox(W(add(add(c0, mul(fd, -0.105)), mul(fu, -0.022))), Wd(fu), Wd(lat), Wd(fd), 0.02, 0.046, 0.024, 0.008, M.sole);   // tacón
+      }
       void sg;
     }
     // ---- arma
@@ -767,7 +832,7 @@ const CH = (() => {
     const n = frames(anim);
     const P = pose(L, anim, n === 1 ? 0 : fi / n);
     const s = buildScene(L, P, di * TAU / DIRS);
-    return renderBuf(s, { scale: CS, rim: L.zomb ? 0.06 : 0.1, ao: false, outline: 0.3, inner: 0.35, ssao: 0.65, amb: 1 });
+    return renderBuf(s, { scale: CS, rim: L.zomb ? 0.07 : 0.12, ao: false, outline: 0.14, inner: 0.25, ssao: 0.6, amb: 0.82, key: 1.08, light: [0.2, 0.92, 0.78] });
   }
   const cache = new Map(), pend = new Set();
   const MAXC = 1800;
@@ -807,10 +872,21 @@ const CH = (() => {
     for (let d = 1; d < n; d++) { const s2 = cache.get(keyOf(L, anim, (fi - d + n) % n, di)); if (s2) return s2; }
     for (const dd of (L.zomb ? [2, -2, 4, -4] : [1, -1, 2, -2, 3, -3])) { const s2 = cache.get(keyOf(L, anim, fi, (di + dd + DIRS) % DIRS)); if (s2) return s2; }
     for (const a2 of ['idle', 'walk', 'zwalk', 'lie', 'lieF']) for (const dd of [0, 1, -1, 2, -2, 4, 8]) { const s2 = cache.get(keyOf(L, a2, 0, (di + dd + DIRS) % DIRS)); if (s2) return s2; }
+    // mientras llega su ropa: un zombi / superviviente genérico ya preparado con la misma postura
+    if (async) {
+      const G = L.zomb ? GEN.z : GEN.p;
+      if (G && G.key !== L.key) {
+        const g1 = cache.get(keyOf(G, anim, fi, di)) || cache.get(keyOf(G, L.zomb ? 'zwalk' : 'walk', fi % 12, di)) || cache.get(keyOf(G, 'idle', 0, di));
+        if (g1) return g1;
+      }
+    }
     // nada parecido de esta apariencia: se dibuja ya (un personaje nunca debe desaparecer)
     sp = renderSync(L, anim, fi, di); store(k, sp); return sp;
   }
   function setBudget(ms) { budget = ms; }
+  // apariencias genéricas para sustituir a las que aún se están dibujando
+  const GEN = { z: null, p: null };
+  function setGeneric(kind, L) { GEN[kind] = L; }
   function prewarmJobs(L, anims) {
     const jobs = [];
     for (const a of anims) for (let d = 0; d < DIRS; d++) for (let f = 0; f < frames(a); f++) jobs.push([a, f, d]);
@@ -818,6 +894,6 @@ const CH = (() => {
   }
   function has(L, anim, fi, di) { return cache.has(keyOf(L, anim, fi, di)); }
 
-  return { lookPlayer, lookZombie, get, request, has, setBudget, prewarmJobs, frameBuf, attackAnim, aimAnim, reloadAnim, WEAP, ANIM, CYCLE, frames, dirIndex, dirIndex8, weaponPrims, pose, buildScene, SHIRTS, SKINS, DIRS, plain, keyOf, store, cache };
+  return { lookPlayer, lookZombie, get, request, has, setBudget, setGeneric, prewarmJobs, frameBuf, attackAnim, aimAnim, reloadAnim, WEAP, ANIM, CYCLE, frames, dirIndex, dirIndex8, weaponPrims, pose, buildScene, SHIRTS, SKINS, DIRS, plain, keyOf, store, cache };
 })();
 if (typeof self !== 'undefined' && typeof window === 'undefined') self.CH = CH;

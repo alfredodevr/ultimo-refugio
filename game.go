@@ -680,9 +680,8 @@ func (g *Game) step(dt float64) {
 			g.sendInv(p)
 		}
 	}
-	if g.tick%2 == 0 {
-		g.sendSnapshots()
-	}
+	// instantáneas a 20 Hz: el cliente interpola entre ellas con un pequeño retardo fijo
+	g.sendSnapshots()
 	if g.tick%5 == 0 {
 		for _, p := range g.players {
 			if p.conn != nil {
@@ -1267,7 +1266,7 @@ func (g *Game) sendSnapshots() {
 				el = append(el, e.D)
 			}
 		}
-		m := map[string]interface{}{"t": "s", "tm": r2(g.Time), "p": plist, "z": zl, "w": world}
+		m := map[string]interface{}{"t": "s", "tm": r2(g.Time), "ts": g.tick * 50, "p": plist, "z": zl, "w": world}
 		if len(el) > 0 {
 			m["e"] = el
 		}
